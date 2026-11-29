@@ -12,7 +12,7 @@ It measures how the three banks are doing *relative to each other* (relative str
 |---|---|---|
 | 1. Local environment | Python setup, packages, settings, ticker check | ✅ done |
 | 2. Data pipeline | Download, cache, validate and update prices | ✅ done |
-| 3. Analytics engine | Returns, volatility, beta, correlation, regimes | ⏳ |
+| 3. Analytics engine | Returns, volatility, beta, correlation, regimes | ✅ done |
 | 4. Telegram | Daily report and alerts | ⏳ |
 | 5. Backtest | Weekly rotation vs equal-weight benchmark | ⏳ |
 | 6. Docs and release | Methodology, research memo, demo | ⏳ |
@@ -93,6 +93,31 @@ Every run is also written to `logs/pipeline.log`.
 | Less than 3 years of history | WARN |
 
 **ERROR** means nothing is saved and the previous processed data stays as it was. **WARN** means the data is saved but the problem is reported. From Milestone 4 these become Telegram data alerts.
+
+## Daily gauge (Milestone 3)
+
+```powershell
+python -m straits_gauge.main gauge                    # the latest day
+python -m straits_gauge.main gauge --date 2025-04-09  # any earlier day
+```
+
+`gauge` reads the saved data from `update`, works out every metric below, prints the report, and saves `data/processed/indicators.parquet` (the full daily history of every metric) and `gauge.json` (the latest day).
+
+| Metric | How it's worked out | In plain English |
+|---|---|---|
+| 5d / 20d / 60d return | P_t / P_(t−n) − 1 | How much the price moved over the last n trading days |
+| 20d volatility | std. dev. of the last 20 daily returns × √252 | How bumpy the ride has been, as a yearly figure |
+| Relative strength | 20d return ÷ 20d volatility | Return earned per unit of bumpiness; the highest is **Strong**, the lowest is **Weak** |
+| 60d beta | Cov(bank, basket) ÷ Var(basket), over 60 days | How much a bank moves when the three-bank average moves 1% |
+| 20d / 60d correlation | rolling correlation of daily returns, per pair | +1 = always move together, 0 = unrelated |
+| Regime | average of the three 20d correlations | above 0.85 **High sector correlation**, 0.60–0.85 **Normal differentiation**, below 0.60 **Low correlation / divergence** |
+
+Every metric is **trailing**: the value for a day uses only prices up to that day. A test checks that adding or changing later prices never changes an earlier value.
+
+**Signal and confidence.** The signal always leans towards the Strong bank and away from the Weak one. That's the same rule the Milestone 5 backtest tests, so the daily report and the backtest describe the same thing. Confidence stays modest until the backtest shows an edge:
+
+- **Medium**: the regime is Normal on both the 20-day and 60-day windows, *and* the ranking has held for at least 5 trading days (`signal.stable_days_for_medium` in settings).
+- **Low**: everything else. The report's "Why" line says which condition failed.
 
 Run the tests with:
 

@@ -6,6 +6,8 @@ Commands:
     python -m straits_gauge.main update --full    re-download all history from scratch
     python -m straits_gauge.main validate         re-check the cached data (no downloading)
     python -m straits_gauge.main import-csv D05.SI prices.csv   manual fallback if Yahoo is down
+    python -m straits_gauge.main gauge            Milestone 3: today's gauge from the saved data
+    python -m straits_gauge.main gauge --date 2025-04-09        the gauge for an earlier day
 
 Later milestones add more commands (report, backtest).
 """
@@ -209,6 +211,43 @@ def _log(text: str) -> None:
         f.write(f"\n===== {stamp} =====\n{text}\n")
 
 
+def run_gauge(settings: Settings, date: str | None = None) -> int:
+    """Compute every rolling metric, save them, and print the gauge for one day."""
+    import json
+    import math
+
+    from straits_gauge import data_loader, indicators, report, signals
+
+    try:
+        prices, returns, meta = data_loader.load_processed(settings)
+    except FileNotFoundError:
+        print("No processed data yet. Run:  python -m straits_gauge.main update")
+        return 1
+    ind = indicators.compute(prices, returns, settings)
+    try:
+        g = signals.build_gauge(ind, settings, date=date, meta=meta)
+    except ValueError as exc:
+        print(f"Cannot build the gauge: {exc}")
+        return 1
+
+    def clean(o):
+        if isinstance(o, float) and math.isnan(o):
+            return None
+        if isinstance(o, dict):
+            return {str(k): clean(v) for k, v in o.items()}
+        if isinstance(o, list):
+            return [clean(v) for v in o]
+        return o
+
+    out = settings.path("processed_dir")
+    ind.to_frame().to_parquet(out / "indicators.parquet")
+    if date is None:
+        (out / "gauge.json").write_text(json.dumps(clean(g.to_dict()), indent=2), encoding="utf-8")
+    print()
+    print(report.format_gauge(g))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="straits_gauge", description="Straits Gauge (research only)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -219,6 +258,8 @@ def main(argv: list[str] | None = None) -> int:
     imp = sub.add_parser("import-csv", help="load one bank's prices from your own CSV file")
     imp.add_argument("ticker", help="e.g. D05.SI")
     imp.add_argument("csv", help="path to the CSV file")
+    gp = sub.add_parser("gauge", help="compute the rolling metrics and show the daily gauge")
+    gp.add_argument("--date", help="show an earlier day, e.g. 2025-04-09 (default: latest)")
     args = parser.parse_args(argv)
 
     if args.command == "check":
@@ -231,6 +272,8 @@ def main(argv: list[str] | None = None) -> int:
         return print_pipeline(data_loader.run_update(settings, full=args.full), "data update")
     if args.command == "validate":
         return print_pipeline(data_loader.process_cache(settings), "data validation (cached data)")
+    if args.command == "gauge":
+        return run_gauge(settings, args.date)
     if args.command == "import-csv":
         if args.ticker not in settings.tickers:
             print(f"Unknown ticker {args.ticker}. Choose one of: {', '.join(settings.tickers)}")

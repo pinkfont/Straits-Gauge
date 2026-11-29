@@ -37,6 +37,9 @@ regime:
   high_correlation_threshold: 0.85
   normal_correlation_threshold: 0.60
 
+signal:
+  stable_days_for_medium: 5      # ranking must hold this many trading days for Medium confidence
+
 backtest:
   rebalance_frequency: "weekly"
   lookback_days: 20

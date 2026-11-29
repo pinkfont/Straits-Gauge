@@ -91,6 +91,12 @@ def validate(raw: dict[str, Any]) -> None:
     if not (isinstance(hi, (int, float)) and isinstance(lo, (int, float)) and -1 <= lo < hi <= 1):
         raise ConfigError("regime thresholds must satisfy -1 <= normal < high <= 1")
 
+    sig = raw.get("signal", {}) or {}
+    if "stable_days_for_medium" in sig and (
+        not isinstance(sig["stable_days_for_medium"], int) or sig["stable_days_for_medium"] < 1
+    ):
+        raise ConfigError("signal.stable_days_for_medium must be a whole number of at least 1")
+
     b = raw["backtest"]
     weights = [b.get("strong_weight"), b.get("neutral_weight"), b.get("weak_weight")]
     if any(not isinstance(w, (int, float)) or w < 0 for w in weights):
