@@ -19,6 +19,9 @@ data:
   currency: "SGD"
   exchange_calendar: "XSES"       # SGX trading calendar
   stale_after_trading_days: 3
+  min_history_years: 3            # warn if less history than this
+  max_daily_move: 0.15            # warn if a bank moves more than 15% in one day
+  update_overlap_days: 10         # trading days re-downloaded on each update, to catch late fixes
   cache_dir: "data/raw"
   processed_dir: "data/processed"
   backtest_dir: "data/backtests"

@@ -11,7 +11,7 @@ It measures how the three banks are doing *relative to each other* (relative str
 | Milestone | What it covers | Status |
 |---|---|---|
 | 1. Local environment | Python setup, packages, settings, ticker check | ✅ done |
-| 2. Data pipeline | Download, cache, validate and update prices | ⏳ |
+| 2. Data pipeline | Download, cache, validate and update prices | ✅ done |
 | 3. Analytics engine | Returns, volatility, beta, correlation, regimes | ⏳ |
 | 4. Telegram | Daily report and alerts | ⏳ |
 | 5. Backtest | Weekly rotation vs equal-weight benchmark | ⏳ |
@@ -49,6 +49,51 @@ If PowerShell refuses to run `Activate.ps1`, run this once and try again:
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
+Every new terminal window needs the virtual environment switched on first: `.venv\Scripts\activate.bat` in Command Prompt, or `.\.venv\Scripts\Activate.ps1` in PowerShell. The prompt then starts with `(.venv)`.
+
+## Daily data update (Milestone 2)
+
+```powershell
+python -m straits_gauge.main update          # download new prices, check them, save them
+python -m straits_gauge.main update --full   # re-download all history from 2021
+python -m straits_gauge.main validate        # re-check the saved data, no downloading
+python -m straits_gauge.main import-csv D05.SI my_prices.csv   # fallback if Yahoo is down
+```
+
+The first `update` downloads about six years of history (2021 onwards). After that it only fetches the last 10 trading days.
+
+What `update` does:
+
+1. **Download.** Gets daily open, high, low, close, adjusted close and volume for all three banks.
+2. **Cache.** Saves one CSV per bank in `data/raw/` (for example `data/raw/D05.SI.csv`).
+3. **Clean.** Sorts dates, removes duplicate dates, removes empty "phantom" rows Yahoo sometimes adds on SGX holidays, and ignores today's row if the market hasn't closed yet (SGX closes at 5pm).
+4. **Check.** Runs the data-quality checks below.
+5. **Align.** Keeps only the dates all three banks traded.
+6. **Save.** Writes daily prices and returns to `data/processed/` (Parquet files for the code, CSV copies you can open in Excel, and `metadata.json` with the data date and any warnings).
+
+Every run is also written to `logs/pipeline.log`.
+
+**Adjusted prices and dividends.** The calculations use *Adj Close*, which folds dividends into the price. When a bank pays a dividend, Yahoo rescales all of its past adjusted prices. `update` notices this and re-downloads that bank's full history, so old and new prices always match.
+
+### Data-quality checks
+
+| Check | Level |
+|---|---|
+| Missing price, or zero/negative price, in the field used for calculations | ERROR |
+| Duplicate or out-of-order dates (after cleaning) | ERROR |
+| Fewer than 61 trading days of data | ERROR |
+| First download for a bank fails | ERROR |
+| Missing SGX trading days (judged against the SGX holiday calendar) | WARN |
+| Impossible high/low (high below low, open or close) | WARN |
+| Zero volume, or a one-day move above 15% | WARN |
+| Banks with different trading dates (those dates are dropped) | WARN |
+| Data 1–3 trading days behind the last SGX close | WARN |
+| Data more than 3 trading days behind (**stale**) | WARN |
+| Download fails but cached data exists | WARN |
+| Less than 3 years of history | WARN |
+
+**ERROR** means nothing is saved and the previous processed data stays as it was. **WARN** means the data is saved but the problem is reported. From Milestone 4 these become Telegram data alerts.
+
 Run the tests with:
 
 ```powershell
@@ -60,7 +105,10 @@ pytest
 ```
 config/settings.yaml   all tickers, windows, thresholds and costs
 .env                   your Telegram token and chat ID (never committed)
-data/                  downloaded and generated data (kept local, not committed)
+data/raw/              one CSV per bank, as downloaded
+data/processed/        cleaned, aligned prices and returns
+data/backtests/        backtest results (Milestone 5)
+logs/                  a record of every update run
 src/straits_gauge/     the application code
 tests/                 automated tests
 ```

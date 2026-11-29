@@ -1,9 +1,13 @@
 """Command-line entry point.
 
-Milestone 1 command:
-    python -m straits_gauge.main check
+Commands:
+    python -m straits_gauge.main check            Milestone 1: setup check
+    python -m straits_gauge.main update           Milestone 2: download new prices, validate, store
+    python -m straits_gauge.main update --full    re-download all history from scratch
+    python -m straits_gauge.main validate         re-check the cached data (no downloading)
+    python -m straits_gauge.main import-csv D05.SI prices.csv   manual fallback if Yahoo is down
 
-Later milestones add commands here (update, report, backtest).
+Later milestones add more commands (report, backtest).
 """
 
 from __future__ import annotations
@@ -16,7 +20,7 @@ from typing import Callable
 
 import pandas as pd
 
-from straits_gauge.config import ConfigError, Settings, load_secrets, load_settings
+from straits_gauge.config import PROJECT_ROOT, ConfigError, Settings, load_secrets, load_settings
 
 REQUIRED_PACKAGES = [
     ("pandas", "pandas"),
@@ -165,14 +169,75 @@ def run_check(
     return 0
 
 
+def print_pipeline(result, title: str) -> int:
+    """Print the outcome of update/validate and append it to logs/pipeline.log."""
+    lines = [f"STRAITS GAUGE - {title}", ""]
+    if result.updates:
+        lines.append("Downloads")
+        lines += [f"  {u}" for u in result.updates]
+        lines.append("")
+    lines.append("Data checks")
+    if not result.report.issues:
+        lines.append("  [PASS] no problems found")
+    lines += [f"  {i}" for i in result.report.issues]
+    lines.append("")
+    lines.append("-" * 50)
+    if result.ok:
+        lines.append(
+            f"RESULT: OK - {result.rows} trading days ({result.first_date} to {result.last_date}), "
+            f"using {result.price_field}, {len(result.report.warnings)} warning(s)."
+        )
+        lines.append("Saved to data/processed/ (prices, returns, ohlcv, metadata.json)")
+        code = 0
+    else:
+        lines.append(
+            f"RESULT: STOPPED - {len(result.report.errors)} error(s). "
+            "Nothing was saved; the previous processed data is unchanged."
+        )
+        code = 1
+    text = "\n".join(lines)
+    print("\n" + text)
+    _log(text)
+    return code
+
+
+def _log(text: str) -> None:
+    log_dir = PROJECT_ROOT / "logs"
+    log_dir.mkdir(exist_ok=True)
+    stamp = pd.Timestamp.now(tz="Asia/Singapore").strftime("%Y-%m-%d %H:%M:%S SGT")
+    with (log_dir / "pipeline.log").open("a", encoding="utf-8") as f:
+        f.write(f"\n===== {stamp} =====\n{text}\n")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="straits_gauge", description="Straits Gauge (research only)")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="check Python, packages, settings and that the tickers resolve")
+    up = sub.add_parser("update", help="download new prices, validate them and save processed data")
+    up.add_argument("--full", action="store_true", help="ignore the cache and re-download all history")
+    sub.add_parser("validate", help="re-check the cached data without downloading")
+    imp = sub.add_parser("import-csv", help="load one bank's prices from your own CSV file")
+    imp.add_argument("ticker", help="e.g. D05.SI")
+    imp.add_argument("csv", help="path to the CSV file")
     args = parser.parse_args(argv)
 
     if args.command == "check":
         return run_check()
+
+    from straits_gauge import data_loader
+
+    settings = load_settings()
+    if args.command == "update":
+        return print_pipeline(data_loader.run_update(settings, full=args.full), "data update")
+    if args.command == "validate":
+        return print_pipeline(data_loader.process_cache(settings), "data validation (cached data)")
+    if args.command == "import-csv":
+        if args.ticker not in settings.tickers:
+            print(f"Unknown ticker {args.ticker}. Choose one of: {', '.join(settings.tickers)}")
+            return 2
+        res = data_loader.PipelineResult()
+        res.updates.append(data_loader.import_csv(args.ticker, args.csv, settings))
+        return print_pipeline(data_loader.process_cache(settings, result=res), "CSV import")
     return 2
 
 
