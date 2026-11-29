@@ -1,0 +1,27 @@
+# Secrets — never commit these
+.env
+
+# Virtual environment
+.venv/
+venv/
+
+# Downloaded and generated data (kept on your laptop only)
+data/raw/*
+data/processed/*
+data/backtests/*
+!data/**/.gitkeep
+
+# Logs
+logs/
+
+# Python clutter
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Notebooks and editors
+.ipynb_checkpoints/
+.vscode/
+.DS_Store
+Thumbs.db

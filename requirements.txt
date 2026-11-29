@@ -1,0 +1,28 @@
+# Core data and maths
+pandas>=2.1
+numpy>=1.26
+scipy>=1.11
+statsmodels>=0.14
+
+# Charts
+matplotlib>=3.8
+
+# Market data (free, unofficial Yahoo Finance library)
+yfinance>=0.2.50
+
+# SGX trading-day calendar (for holiday-aware data checks)
+pandas_market_calendars>=4.4
+
+# Local storage (Parquet files)
+pyarrow>=14.0
+
+# Settings and secrets
+PyYAML>=6.0
+python-dotenv>=1.0
+
+# Telegram Bot API calls
+requests>=2.31
+
+# Testing and notebooks
+pytest>=8.0
+jupyterlab>=4.0

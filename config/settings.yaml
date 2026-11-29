@@ -1,0 +1,53 @@
+# Straits Gauge settings.
+# Every threshold here is a starting default, NOT an optimised value.
+
+universe:
+  - ticker: "D05.SI"
+    name: "DBS Group Holdings"
+    short_name: "DBS"
+  - ticker: "O39.SI"
+    name: "Oversea-Chinese Banking Corporation"
+    short_name: "OCBC"
+  - ticker: "U11.SI"
+    name: "United Overseas Bank"
+    short_name: "UOB"
+
+data:
+  start_date: "2021-01-01"
+  price_field: "Adj Close"        # dividend-adjusted close
+  fallback_price_field: "Close"   # used (and flagged) if Adj Close is missing
+  currency: "SGD"
+  exchange_calendar: "XSES"       # SGX trading calendar
+  stale_after_trading_days: 3
+  cache_dir: "data/raw"
+  processed_dir: "data/processed"
+  backtest_dir: "data/backtests"
+
+metrics:
+  short_window: 20
+  long_window: 60
+  volatility_window: 20
+  annualization_factor: 252
+  return_horizons: [5, 20, 60]
+
+regime:
+  high_correlation_threshold: 0.85
+  normal_correlation_threshold: 0.60
+
+backtest:
+  rebalance_frequency: "weekly"
+  lookback_days: 20
+  strong_weight: 0.45
+  neutral_weight: 0.30
+  weak_weight: 0.25
+  commission_bps: 10       # 0.10% per side
+  slippage_bps: 5          # 0.05% per side
+  min_commission_sgd: 0
+  execution_price: "next_close"   # or "next_open"
+  out_of_sample_months: 12        # last 12 months held back, never tuned on
+
+telegram:
+  enabled: true
+  daily_report: true
+  regime_alerts: true
+  data_alerts: true
