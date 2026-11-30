@@ -196,6 +196,8 @@ python -m straits_gauge.main backtest --send   # weekly job: update data, backte
 - **Out-of-sample:** the last 12 months are reported on their own. Nothing in the rule was chosen by looking at them.
 - **Walk-forward check:** results are also shown year by year. Each year only used data available at the time, so you can see whether the result is steady or comes from one lucky stretch.
 
+**Sensitivity check (robustness, not tuning).** `backtest` also re-runs the test with 8 variations that were fixed in advance. Each changes one thing from the main rule: monthly instead of weekly, 60-day lookback, trade at the open, only trade when the ranking changes, a stronger 60/25/15 tilt, double costs, and monthly with a 60-day lookback. The table goes into `report.md` and `sensitivity.csv`. None of these replaces the main rule; the point is to check that the conclusion doesn't depend on one setting. Use `--no-sensitivity` to skip it.
+
 **Output** goes to `data/backtests/`:
 
 | File | What's in it |
@@ -205,6 +207,7 @@ python -m straits_gauge.main backtest --send   # weekly job: update data, backte
 | `equity.csv` | daily portfolio value, strategy and benchmark, gross and net |
 | `trades.csv`, `weights.csv`, `rankings.csv` | every trade, the daily weights, every weekly ranking |
 | `rolling_12m.csv` | rolling 12-month returns and the difference |
+| `sensitivity.csv` | the 8 variations, gross and net |
 | `equity.png`, `drawdown.png`, `rolling_12m.png`, `weights.png` | charts |
 
 **Metrics:** total return, CAGR, annualised volatility, Sharpe, Sortino, maximum drawdown, weekly win rate, weeks beating the benchmark, average weekly (trade) return, turnover, number of rebalances, costs paid, realised and unrealised P&L, strategy minus benchmark, and rolling 12-month performance.

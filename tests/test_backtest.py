@@ -185,3 +185,53 @@ def test_weekly_dedup_key():
     b = alerts.backtest_message("x", pd.Timestamp("2026-11-26"))
     c = alerts.backtest_message("x", pd.Timestamp("2026-12-04"))
     assert a.keys == b.keys != c.keys
+
+
+# ---- variations used by the sensitivity check ----------------------------
+
+from straits_gauge import sensitivity
+from straits_gauge.config import ConfigError, validate
+
+
+def test_monthly_signal_days():
+    idx = trading_days("2026-01-01", "2026-04-30")
+    got = list(backtest.signal_dates(idx, frequency="monthly").strftime("%Y-%m-%d"))
+    assert got == ["2026-01-30", "2026-02-27", "2026-03-31", "2026-04-30"]
+
+
+def test_only_on_ranking_change_skips_repeat_rankings(data, settings):
+    prices, returns, ohlcv = data
+    base = backtest.run_backtest(prices, returns, settings, ohlcv)
+    settings.raw["backtest"]["trade_only_on_ranking_change"] = True
+    lean = backtest.run_backtest(prices, returns, settings, ohlcv)
+    assert len(lean.strategy_net.rebalance_dates) < len(base.strategy_net.rebalance_dates)
+    by_exec = {r.exec_date: r.labels for r in lean.rebalances}
+    labels = [by_exec[d] for d in lean.strategy_net.rebalance_dates]
+    assert all(a != b for a, b in zip(labels, labels[1:]))
+
+
+def test_bad_frequency_is_rejected(settings):
+    raw = settings.raw
+    raw["backtest"]["rebalance_frequency"] = "daily"
+    with pytest.raises(ConfigError):
+        validate(raw)
+
+
+def test_sensitivity_table(data, settings):
+    prices, returns, ohlcv = data
+    df = sensitivity.run_sensitivity(prices, returns, settings, ohlcv)
+    assert list(df["variant"]) == [v[0] for v in sensitivity.VARIANTS]
+    # The first row is exactly the main backtest
+    bt = backtest.run_backtest(prices, returns, settings, ohlcv)
+    eq = bt.equity
+    main_gap = (eq["strategy_net"].iloc[-1] / eq["strategy_net"].iloc[0]) - (
+        eq["benchmark_net"].iloc[-1] / eq["benchmark_net"].iloc[0])
+    assert df.loc[0, "gap_net"] == pytest.approx(main_gap)
+    # Double costs costs more; monthly trades less; 60-day starts later
+    assert df.loc[6, "costs_sgd"] > df.loc[0, "costs_sgd"]
+    assert df.loc[1, "rebalances"] < df.loc[0, "rebalances"]
+    assert df.loc[2, "start"] > df.loc[0, "start"]
+    # The original settings were not changed by the variations
+    assert settings.raw["backtest"]["rebalance_frequency"] == "weekly"
+    md = sensitivity.markdown_table(df)
+    assert "not tuning" in md and md.count("\n| ") == len(df) + 1

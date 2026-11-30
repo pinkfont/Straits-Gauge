@@ -41,7 +41,8 @@ signal:
   stable_days_for_medium: 5      # ranking must hold this many trading days for Medium confidence
 
 backtest:
-  rebalance_frequency: "weekly"
+  rebalance_frequency: "weekly"   # or "monthly"
+  trade_only_on_ranking_change: false   # true = skip rebalances when the ranking hasn't changed
   initial_capital: 100000         # SGD
   risk_free_rate: 0.0             # yearly, used in Sharpe and Sortino
   lookback_days: 20

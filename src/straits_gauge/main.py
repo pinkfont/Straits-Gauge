@@ -331,7 +331,7 @@ def run_job(settings: Settings, dry_run: bool) -> int:
     return code
 
 
-def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True) -> int:
+def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True, sensitivity: bool = True) -> int:
     """Backtest from the saved data; with --send, update data first and send the weekly summary."""
     from straits_gauge import alerts, backtest, data_loader, performance, telegram
 
@@ -357,6 +357,11 @@ def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True) -> int
         print(f"Cannot run the backtest: {exc}")
         return 1
     rep = performance.build_report(bt, settings)
+    if sensitivity:
+        from straits_gauge.sensitivity import VARIANTS, run_sensitivity
+
+        print(f"Running the sensitivity check ({len(VARIANTS)} variations)...")
+        rep.sensitivity = run_sensitivity(prices, returns, settings, ohlcv)
     out = performance.save_all(rep, settings, charts=charts)
     names = {s.ticker: s.short_name for s in settings.universe}
     text = performance.telegram_text(rep, names)
@@ -364,6 +369,7 @@ def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True) -> int
     print(text)
     print(f"\nFull report and charts saved in {out}")
     print("  report.md, summary.json, equity.csv, trades.csv, weights.csv, rankings.csv, rolling_12m.csv,")
+    print("  sensitivity.csv,")
     print("  equity.png, drawdown.png, rolling_12m.png, weights.png")
 
     if not send:
@@ -404,6 +410,7 @@ def main(argv: list[str] | None = None) -> int:
     bp = sub.add_parser("backtest", help="run the weekly rotation backtest and save the report and charts")
     bp.add_argument("--send", action="store_true", help="update data first, then send the summary to Telegram")
     bp.add_argument("--no-charts", action="store_true", help="skip the PNG charts")
+    bp.add_argument("--no-sensitivity", action="store_true", help="skip the sensitivity check (faster)")
     args = parser.parse_args(argv)
 
     if args.command == "check":
@@ -421,7 +428,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         return run_job(settings, args.dry_run)
     if args.command == "backtest":
-        return run_backtest_cmd(settings, args.send, charts=not args.no_charts)
+        return run_backtest_cmd(settings, args.send, charts=not args.no_charts, sensitivity=not args.no_sensitivity)
     if args.command == "gauge":
         return run_gauge(settings, args.date)
     if args.command == "import-csv":

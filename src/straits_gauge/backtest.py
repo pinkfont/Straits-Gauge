@@ -40,12 +40,12 @@ from straits_gauge.signals import NEUTRAL, STRONG, WEAK, rank_labels
 # --------------------------------------------------------------------------
 
 
-def signal_dates(index: pd.DatetimeIndex, calendar: str = "XSES") -> pd.DatetimeIndex:
-    """The last trading day of each week (normally Friday).
+def signal_dates(index: pd.DatetimeIndex, calendar: str = "XSES", frequency: str = "weekly") -> pd.DatetimeIndex:
+    """The last trading day of each week (normally Friday), or of each month.
 
-    A day counts if the next SGX trading day falls in a different week. For the
-    very last day in the data we ask the SGX calendar, so a Wednesday is not
-    mistaken for the end of an unfinished week.
+    A day counts if the next SGX trading day falls in a different week (or
+    month). For the very last day in the data we ask the SGX calendar, so a
+    Wednesday is not mistaken for the end of an unfinished week.
     """
     if len(index) == 0:
         return index
@@ -53,8 +53,11 @@ def signal_dates(index: pd.DatetimeIndex, calendar: str = "XSES") -> pd.Datetime
     last = index[-1]
     upcoming = trading_days(last + pd.Timedelta(days=1), last + pd.Timedelta(days=14), calendar)
     nxt.iloc[-1] = upcoming[0] if len(upcoming) else last + pd.Timedelta(days=7)
-    week = lambda d: d.isocalendar()[:2]  # (year, week number)
-    ends = [d for d, n in nxt.items() if week(d) != week(n)]
+    if frequency == "monthly":
+        period = lambda d: (d.year, d.month)
+    else:
+        period = lambda d: tuple(d.isocalendar()[:2])  # (year, week number)
+    ends = [d for d, n in nxt.items() if period(d) != period(n)]
     return pd.DatetimeIndex(ends)
 
 
@@ -76,12 +79,13 @@ def plan_rebalances(prices: pd.DataFrame, returns: pd.DataFrame, settings: Setti
     b, m = settings.section("backtest"), settings.section("metrics")
     cal = settings.section("data").get("exchange_calendar", "XSES")
     lookback = int(b.get("lookback_days", m["short_window"]))
-    vol = rolling_volatility(returns.reindex(prices.index), int(m["volatility_window"]), int(m["annualization_factor"]))
+    vol_days = int(b.get("volatility_days", m["volatility_window"]))
+    vol = rolling_volatility(returns.reindex(prices.index), vol_days, int(m["annualization_factor"]))
     rs = relative_strength(cumulative_return(prices, lookback), vol)
 
     out = []
     dates = prices.index
-    for d in signal_dates(dates, cal):
+    for d in signal_dates(dates, cal, b.get("rebalance_frequency", "weekly")):
         labels = rank_labels(rs.loc[d])
         if labels is None:
             continue  # rolling windows not full yet
@@ -244,6 +248,14 @@ def run_backtest(
 
     rebalances = plan_rebalances(prices, returns, settings)
     traded = [r for r in rebalances if r.exec_date is not None]
+    if b.get("trade_only_on_ranking_change", False):
+        # Skip weeks where the ranking is the same as last time (no top-up trades)
+        kept, last = [], None
+        for r in traded:
+            if r.labels != last:
+                kept.append(r)
+                last = r.labels
+        traded = kept
     if not traded:
         raise ValueError("not enough history to run the backtest (need at least a few weeks after the 20-day window)")
     pending = rebalances[-1] if rebalances[-1].exec_date is None else None

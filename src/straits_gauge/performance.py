@@ -166,6 +166,7 @@ class Report:
     stats: TradingStats
     rolling: pd.DataFrame
     risk_free: float
+    sensitivity: pd.DataFrame | None = None
 
     def summary(self) -> dict:
         def m(x):
@@ -183,6 +184,10 @@ class Report:
             "trading": m(self.stats),
             "rolling_12m_share_beating_benchmark": (
                 float((self.rolling["difference"] > 0).mean()) if len(self.rolling) else None
+            ),
+            "sensitivity": (
+                None if self.sensitivity is None
+                else json.loads(self.sensitivity.to_json(orient="records"))
             ),
             "latest_ranking": self.bt.rebalances[-1].labels if self.bt.rebalances else None,
             "latest_signal_date": f"{self.bt.rebalances[-1].signal_date:%Y-%m-%d}" if self.bt.rebalances else None,
@@ -282,6 +287,10 @@ def markdown(rep: Report, names: dict[str, str]) -> str:
             + ", ".join(f"{names.get(t, t)} {last.labels[t]} {last.weights[t] * 100:.0f}%" for t in order),
             "",
         ]
+    if rep.sensitivity is not None and len(rep.sensitivity):
+        from straits_gauge.sensitivity import markdown_table
+
+        lines += [markdown_table(rep.sensitivity)]
     lines += [
         "## Limitations",
         "",
@@ -325,6 +334,10 @@ def telegram_text(rep: Report, names: dict[str, str]) -> str:
         order = sorted(last.labels, key=lambda t: {"Strong": 0, "Neutral": 1, "Weak": 2}[last.labels[t]])
         lines += ["", f"This week's ranking ({last.signal_date:%d %b}): "
                   + ", ".join(f"{names.get(t, t)} {last.weights[t] * 100:.0f}%" for t in order)]
+    if rep.sensitivity is not None and len(rep.sensitivity):
+        from straits_gauge.sensitivity import telegram_line
+
+        lines += ["", telegram_line(rep.sensitivity)]
     lines += ["", DISCLAIMER]
     return "\n".join(lines)
 
@@ -414,6 +427,8 @@ def save_all(rep: Report, settings: Settings, charts: bool = True) -> Path:
         [{"signal_date": r.signal_date, "exec_date": r.exec_date, **{f"{t}": r.labels[t] for t in r.labels}}
          for r in bt.rebalances]
     ).to_csv(out / "rankings.csv", index=False, date_format="%Y-%m-%d")
+    if rep.sensitivity is not None:
+        rep.sensitivity.to_csv(out / "sensitivity.csv", index=False)
     (out / "summary.json").write_text(json.dumps(rep.summary(), indent=2), encoding="utf-8")
     (out / "report.md").write_text(markdown(rep, names), encoding="utf-8")
     if charts:

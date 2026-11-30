@@ -108,6 +108,8 @@ def validate(raw: dict[str, Any]) -> None:
     for key in ("commission_bps", "slippage_bps", "min_commission_sgd"):
         if not isinstance(b.get(key), (int, float)) or b[key] < 0:
             raise ConfigError(f"backtest.{key} must be zero or more")
+    if b.get("rebalance_frequency", "weekly") not in ("weekly", "monthly"):
+        raise ConfigError("backtest.rebalance_frequency must be 'weekly' or 'monthly'")
     if b.get("execution_price") not in ("next_close", "next_open"):
         raise ConfigError("backtest.execution_price must be 'next_close' or 'next_open'")
 
