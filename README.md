@@ -1,245 +1,190 @@
 # Straits Gauge
 
-A free, local-first research tool for Singapore's three big banks: **DBS (D05.SI)**, **OCBC (O39.SI)** and **UOB (U11.SI)**.
+A free, local research tool for Singapore's three big banks: **DBS (D05.SI)**, **OCBC (O39.SI)** and **UOB (U11.SI)**.
 
-It measures how the three banks are doing *relative to each other* (relative strength, volatility, beta), checks whether they are moving together or apart (the correlation regime), and sends a short daily report over Telegram.
+Every trading day it downloads and checks prices, measures how the three banks are doing **relative to each other** (relative strength, volatility, beta), tracks whether they are moving together or apart (the **correlation regime**), and sends a short report and alerts over **Telegram**. It also backtests a simple rotation rule against just holding all three, and is honest about the result.
 
-> **Research signal only, not investment advice.** Straits Gauge v1 is not a pairs-trading strategy and does not place trades.
+> **Research only, not investment advice.** Straits Gauge does not place trades. Every message it sends is labelled research-only.
 
-## Status
+---
 
-| Milestone | What it covers | Status |
-|---|---|---|
-| 1. Local environment | Python setup, packages, settings, ticker check | ✅ done |
-| 2. Data pipeline | Download, cache, validate and update prices | ✅ done |
-| 3. Analytics engine | Returns, volatility, beta, correlation, regimes | ✅ done |
-| 4. Telegram | Daily report and alerts | ✅ done |
-| 5. Backtest | Weekly rotation vs equal-weight benchmark | ✅ done |
-| 6. Docs and release | Methodology, research memo, demo | ⏳ |
+## The finding
 
-## Setup (Windows)
+**Question:** does leaning towards the bank with the best recent risk-adjusted return beat holding one-third of each?
 
-You need **Python 3.11 or newer** and **Git**.
+**Rule:** a weekly rotation, 45% Strong / 30% Neutral / 25% Weak, traded the next day, with 0.15% costs per side. Period: Feb 2021 to Nov 2026.
+
+| | Strategy | Hold all three | Gap |
+|---|---|---|---|
+| Before costs | +212.9% | +210.2% | +2.6 pts |
+| **After costs** | **+195.0%** | **+209.7%** | **−14.7 pts** |
+| Last 12 months, out-of-sample, after costs | +29.9% | +31.7% | −1.7 pts |
+
+![Strategy vs benchmark](docs/images/equity.png)
+
+- **Behind after costs in all 8 variations** of a sensitivity check fixed in advance: monthly rebalancing, 60-day lookback, trading at the open, and more.
+- **The ranking doesn't predict the next week:** mean rank correlation with next week's returns is +0.01 (t = 0.24).
+- **Conclusion:** among these three closely linked banks, short-term relative strength is mostly noise, and acting on it just pays costs. Straits Gauge is useful as a **monitor**, not as a trading signal.
+
+The full write-up is in **[docs/research_memo.md](docs/research_memo.md)**.
+
+---
+
+## What it does
+
+| Feature | Details |
+|---|---|
+| **Data pipeline** | Yahoo Finance daily prices from 2021, cached locally. Incremental updates, automatic re-download after dividend re-adjustments, manual CSV fallback. |
+| **Data-quality checks** | Against the SGX holiday calendar: missing days, stale data, bad prices, impossible highs and lows, extreme moves, alignment. Errors stop everything; warnings are reported. |
+| **Analytics** | 5/20/60-day returns, 20-day volatility, relative strength (return ÷ volatility), 60-day beta to the bank basket, 20/60-day pairwise correlations. All trailing, with no look-ahead. |
+| **Regime** | High (above 0.85), Normal (0.60–0.85) or Low (below 0.60) average correlation, with what each means. |
+| **Daily gauge** | A plain-text report with a ranking, a research signal and deliberately modest confidence. |
+| **Telegram** | Daily report, plus regime, ranking and data alerts. No duplicates; every message logged; failed sends retried. |
+| **Backtest** | Weekly rotation vs equal-weight hold: costs, gross and net, out-of-sample, year by year, rolling 12 months, sensitivity check, charts. |
+| **Automation** | Windows scheduled tasks: weekdays 6:30pm (plus an 8:30pm catch-up) and Saturday 10am. |
+
+Everything is free: no paid data, APIs or subscriptions.
+
+---
+
+## Quick start (Windows)
+
+You need **Python 3.11+** and **Git**.
 
 ```powershell
-# 1. Get the code
-cd C:\Users\paper
-git clone https://github.com/pinkfont/straits-gauge "Straits Gauge"
-cd "Straits Gauge"
+git clone https://github.com/pinkfont/straits-gauge
+cd straits-gauge
 
-# 2. Create and switch on a virtual environment (a private box for this project's packages)
 py -3 -m venv .venv
-.\.venv\Scripts\Activate.ps1
-
-# 3. Install the packages
-python -m pip install --upgrade pip
+.\.venv\Scripts\Activate.ps1          # Command Prompt: .venv\Scripts\activate.bat
 pip install -r requirements.txt
 pip install -e .
 
-# 4. Make your secrets file (fill it in later, at Milestone 4)
-copy .env.example .env
-
-# 5. Check everything works
-python -m straits_gauge.main check
+python -m straits_gauge.main check     # Python, packages, settings, tickers on Yahoo
+python -m straits_gauge.main update    # download and check about six years of prices
+python -m straits_gauge.main gauge     # today's gauge
+python -m straits_gauge.main backtest  # backtest report and charts in data\backtests\
+python -m pytest                       # 120+ tests, offline
 ```
 
-If PowerShell refuses to run `Activate.ps1`, run this once and try again:
+- If PowerShell blocks `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
+- Each new terminal needs the virtual environment switched on again; the prompt starts with `(.venv)`.
 
-```powershell
-Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
-```
+On macOS or Linux, use `python3 -m venv .venv` and `source .venv/bin/activate`.
 
-Every new terminal window needs the virtual environment switched on first: `.venv\Scripts\activate.bat` in Command Prompt, or `.\.venv\Scripts\Activate.ps1` in PowerShell. The prompt then starts with `(.venv)`.
+### Telegram (optional)
 
-## Daily data update (Milestone 2)
-
-```powershell
-python -m straits_gauge.main update          # download new prices, check them, save them
-python -m straits_gauge.main update --full   # re-download all history from 2021
-python -m straits_gauge.main validate        # re-check the saved data, no downloading
-python -m straits_gauge.main import-csv D05.SI my_prices.csv   # fallback if Yahoo is down
-```
-
-The first `update` downloads about six years of history (2021 onwards). After that it only fetches the last 10 trading days.
-
-What `update` does:
-
-1. **Download.** Gets daily open, high, low, close, adjusted close and volume for all three banks.
-2. **Cache.** Saves one CSV per bank in `data/raw/` (for example `data/raw/D05.SI.csv`).
-3. **Clean.** Sorts dates, removes duplicate dates, removes empty "phantom" rows Yahoo sometimes adds on SGX holidays, and ignores today's row if the market hasn't closed yet (SGX closes at 5pm).
-4. **Check.** Runs the data-quality checks below.
-5. **Align.** Keeps only the dates all three banks traded.
-6. **Save.** Writes daily prices and returns to `data/processed/` (Parquet files for the code, CSV copies you can open in Excel, and `metadata.json` with the data date and any warnings).
-
-Every run is also written to `logs/pipeline.log`.
-
-**Adjusted prices and dividends.** The calculations use *Adj Close*, which folds dividends into the price. When a bank pays a dividend, Yahoo rescales all of its past adjusted prices. `update` notices this and re-downloads that bank's full history, so old and new prices always match.
-
-### Data-quality checks
-
-| Check | Level |
-|---|---|
-| Missing price, or zero/negative price, in the field used for calculations | ERROR |
-| Duplicate or out-of-order dates (after cleaning) | ERROR |
-| Fewer than 61 trading days of data | ERROR |
-| First download for a bank fails | ERROR |
-| Missing SGX trading days (judged against the SGX holiday calendar) | WARN |
-| Impossible high/low (high below low, open or close) | WARN |
-| Zero volume, or a one-day move above 15% | WARN |
-| Banks with different trading dates (those dates are dropped) | WARN |
-| Data 1–3 trading days behind the last SGX close | WARN |
-| Data more than 3 trading days behind (**stale**) | WARN |
-| Download fails but cached data exists | WARN |
-| Less than 3 years of history | WARN |
-
-**ERROR** means nothing is saved and the previous processed data stays as it was. **WARN** means the data is saved but the problem is reported. From Milestone 4 these become Telegram data alerts.
-
-## Daily gauge (Milestone 3)
-
-```powershell
-python -m straits_gauge.main gauge                    # the latest day
-python -m straits_gauge.main gauge --date 2025-04-09  # any earlier day
-```
-
-`gauge` reads the saved data from `update`, works out every metric below, prints the report, and saves `data/processed/indicators.parquet` (the full daily history of every metric) and `gauge.json` (the latest day).
-
-| Metric | How it's worked out | In plain English |
-|---|---|---|
-| 5d / 20d / 60d return | P_t / P_(t−n) − 1 | How much the price moved over the last n trading days |
-| 20d volatility | std. dev. of the last 20 daily returns × √252 | How bumpy the ride has been, as a yearly figure |
-| Relative strength | 20d return ÷ 20d volatility | Return earned per unit of bumpiness; the highest is **Strong**, the lowest is **Weak** |
-| 60d beta | Cov(bank, basket) ÷ Var(basket), over 60 days | How much a bank moves when the three-bank average moves 1% |
-| 20d / 60d correlation | rolling correlation of daily returns, per pair | +1 = always move together, 0 = unrelated |
-| Regime | average of the three 20d correlations | above 0.85 **High sector correlation**, 0.60–0.85 **Normal differentiation**, below 0.60 **Low correlation / divergence** |
-
-Every metric is **trailing**: the value for a day uses only prices up to that day. A test checks that adding or changing later prices never changes an earlier value.
-
-**Signal and confidence.** The signal always leans towards the Strong bank and away from the Weak one. That's the same rule the Milestone 5 backtest tests, so the daily report and the backtest describe the same thing. Confidence stays modest until the backtest shows an edge:
-
-- **Medium**: the regime is Normal on both the 20-day and 60-day windows, *and* the ranking has held for at least 5 trading days (`signal.stable_days_for_medium` in settings).
-- **Low**: everything else. The report's "Why" line says which condition failed.
-
-## Telegram (Milestone 4)
-
-### One-time setup
-
-1. In Telegram, message **@BotFather**, send `/newbot`, and follow the steps. It gives you a **token**.
-2. Put the token in `.env` (create it with `notepad .env` if it doesn't exist):
+1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token it gives you.
+2. Create `.env` in the project folder (`notepad .env`) containing:
    ```
-   TELEGRAM_BOT_TOKEN=123456789:ABC...
+   TELEGRAM_BOT_TOKEN=123456789:AAE...your token
    TELEGRAM_CHAT_ID=
    ```
-   Never paste the token anywhere else. `.env` is ignored by Git.
-3. Open your bot in Telegram and send it "hi".
-4. Run:
-   ```
-   python -m straits_gauge.main telegram-test
-   ```
-   This finds your chat ID, saves it into `.env`, and sends you a test message.
+3. Open your new bot in Telegram and send it "hi".
+4. Run `python -m straits_gauge.main telegram-test`. It finds your chat ID, saves it, and sends a test message.
 
-### The daily job
+### Run it automatically (Windows)
 
 ```
-python -m straits_gauge.main run            # update data, send whatever is new
-python -m straits_gauge.main run --dry-run  # show what would be sent, send nothing
+scripts\schedule_windows.bat
 ```
 
-| Message | When |
+This creates three scheduled tasks:
+- **Weekdays 6:30pm:** the daily run.
+- **Weekdays 8:30pm:** a catch-up, which sends nothing if 6:30pm worked.
+- **Saturday 10am:** the weekly backtest summary.
+
+The laptop must be on and awake at those times. Logs go to `logs\`.
+
+---
+
+## Commands
+
+| Command | What it does |
 |---|---|
-| Daily gauge | Once per new trading day of data |
-| Regime alert | The 20-day correlation regime changed since the previous trading day |
-| Ranking alert | A bank moved between Strong / Neutral / Weak (with the scores behind it) |
-| Data warning / problem | Missing, stale or invalid data, or a failed download |
+| `check` | Setup check |
+| `update [--full]` | Download new prices, clean, check, save (`--full` re-downloads everything) |
+| `validate` | Re-check the saved data without downloading |
+| `import-csv TICKER FILE` | Load one bank's prices from your own CSV (fallback if Yahoo is down) |
+| `gauge [--date YYYY-MM-DD]` | Print the gauge for the latest or an earlier day |
+| `telegram-test` | Find your chat ID and send a test message |
+| `run [--dry-run]` | Daily job: update, then send new Telegram messages (`--dry-run` shows them without sending) |
+| `backtest [--send] [--no-sensitivity]` | Backtest, report and charts; `--send` updates the data and sends the weekly summary |
 
-**No duplicates.** Every message has a key, and a key that was already sent is never sent again. That means:
+All commands start with `python -m straits_gauge.main`.
 
-- running the job twice in a day, or on a weekend, never repeats the daily report;
-- live problems (stale data, failed downloads, errors) are sent at most once per day while they last;
-- a problem in *old* history (for example one missing day last year) is sent once and then stays quiet.
+All thresholds, windows, weights and costs live in **`config/settings.yaml`**. Each is a starting default, not an optimised value.
 
-Every message, including failed sends, is saved in `logs/telegram_sent.jsonl`. A failed send is retried on the next run.
+---
 
-### Running it automatically (Windows)
-
-Double-click `scripts\schedule_windows.bat` once, or run it in Command Prompt. It creates three Windows scheduled tasks:
-
-- **6:30pm** (Mon–Fri): the main run (SGX closes at 5pm)
-- **8:30pm** (Mon–Fri): a catch-up in case Yahoo was late. It sends nothing if the 6:30pm run already worked.
-- **Saturday 10am**: the weekly backtest summary (Milestone 5).
-
-Each run is written to `logs\scheduled_run.log`. Your laptop must be on and awake at those times. To remove the tasks:
+## How it works
 
 ```
-schtasks /delete /tn "Straits Gauge 1830" /f
-schtasks /delete /tn "Straits Gauge 2030" /f
-schtasks /delete /tn "Straits Gauge weekly" /f
+Yahoo Finance ─► data/raw ─► clean ─► validate ─► align ─► data/processed
+                                         │                      │
+                                  ERROR: stop             indicators ─► regime ─► signals ─► report ─► Telegram
+                                  WARN:  alert                   │
+                                                              backtest ─► performance ─► sensitivity ─► data/backtests
 ```
 
-## Backtest (Milestone 5)
-
-```
-python -m straits_gauge.main backtest          # run it on the saved data, save report + charts
-python -m straits_gauge.main backtest --send   # weekly job: update data, backtest, send the Telegram summary
-```
-
-**The rule.** It's fixed in advance and never tuned on this data:
-
-1. On the last trading day of each week (normally Friday), rank DBS, OCBC and UOB by relative strength (20-day return ÷ 20-day volatility), using only prices up to that day.
-2. On the **next trading day**, rebalance at the close to 45% Strong / 30% Neutral / 25% Weak. Set `execution_price: next_open` to trade at the open instead.
-3. Hold until next week.
-
-**Benchmark.** One-third in each bank, bought on the same first day and never traded.
-
-**Costs.** 0.10% commission plus 0.05% slippage on every trade, each way, with an optional minimum commission. Every result is shown both **before costs (gross)** and **after costs (net)**.
-
-**Fair testing.**
-- **Out-of-sample:** the last 12 months are reported on their own. Nothing in the rule was chosen by looking at them.
-- **Walk-forward check:** results are also shown year by year. Each year only used data available at the time, so you can see whether the result is steady or comes from one lucky stretch.
-
-**Sensitivity check (robustness, not tuning).** `backtest` also re-runs the test with 8 variations that were fixed in advance. Each changes one thing from the main rule: monthly instead of weekly, 60-day lookback, trade at the open, only trade when the ranking changes, a stronger 60/25/15 tilt, double costs, and monthly with a 60-day lookback. The table goes into `report.md` and `sensitivity.csv`. None of these replaces the main rule; the point is to check that the conclusion doesn't depend on one setting. Use `--no-sensitivity` to skip it.
-
-**Output** goes to `data/backtests/`:
-
-| File | What's in it |
+| Module | Role |
 |---|---|
-| `report.md` | the full report: results tables, year by year, trading statistics, latest ranking, limitations |
-| `summary.json` | the same numbers, for code or notebooks |
-| `equity.csv` | daily portfolio value, strategy and benchmark, gross and net |
-| `trades.csv`, `weights.csv`, `rankings.csv` | every trade, the daily weights, every weekly ranking |
-| `rolling_12m.csv` | rolling 12-month returns and the difference |
-| `sensitivity.csv` | the 8 variations, gross and net |
-| `equity.png`, `drawdown.png`, `rolling_12m.png`, `weights.png` | charts |
+| `data_loader.py` | download, cache, incremental update, clean, align, store |
+| `data_quality.py` | SGX-calendar checks, ERROR/WARN report |
+| `indicators.py` | rolling returns, volatility, relative strength, beta, correlations |
+| `regime.py` | correlation regime |
+| `signals.py` | ranking, signal, confidence, daily gauge values |
+| `report.py` | daily report text |
+| `telegram.py`, `alerts.py` | sending, duplicate suppression, message log |
+| `backtest.py` | weekly rotation and benchmark simulation |
+| `performance.py` | metrics, out-of-sample, year by year, report, charts |
+| `sensitivity.py` | robustness check |
+| `main.py` | command line |
 
-**Metrics:** total return, CAGR, annualised volatility, Sharpe, Sortino, maximum drawdown, weekly win rate, weeks beating the benchmark, average weekly (trade) return, turnover, number of rebalances, costs paid, realised and unrealised P&L, strategy minus benchmark, and rolling 12-month performance.
+Details, including every formula and the rules against look-ahead and overfitting, are in **[docs/methodology.md](docs/methodology.md)**.
 
-**Limitations:**
-- Fractional shares are assumed; SGX board lots are ignored.
-- Dividends are treated as reinvested, via adjusted prices.
-- The three banks were picked today, so there is some survivorship bias.
-- Yahoo data can have gaps.
-- About six years of weekly data is a short sample.
-
-**Weekly Telegram summary.** `scripts\schedule_windows.bat` also adds a **Saturday 10am** task that runs `backtest --send`. The summary is sent at most once per week.
-
-Run the tests with:
-
-```powershell
-pytest
-```
-
-## Project layout
+## Repository layout
 
 ```
-config/settings.yaml   all tickers, windows, thresholds and costs
-.env                   your Telegram token and chat ID (never committed)
-data/raw/              one CSV per bank, as downloaded
-data/processed/        cleaned, aligned prices and returns
-data/backtests/        backtest results (Milestone 5)
-logs/                  a record of every update run
-src/straits_gauge/     the application code
-tests/                 automated tests
+config/settings.yaml      all settings
+src/straits_gauge/        the package (modules above)
+tests/                    offline tests (fake Yahoo and Telegram, real SGX calendar)
+notebooks/                01 data exploration, 02 correlation analysis, 03 backtest analysis
+docs/                     methodology, data sources, research memo, demo walkthrough, images
+scripts/                  Windows scheduled-task scripts
+data/                     raw, processed and backtest output (local only, not committed)
+logs/                     run logs and the Telegram message log (local only)
 ```
 
-## Data source
+## Documentation
 
-Prices come from Yahoo Finance through the free `yfinance` library. It is **unofficial**, so it may change, slow down or stop working without notice. Straits Gauge caches everything locally and checks the data before using it.
+- **[Research memo](docs/research_memo.md):** hypothesis, method, results, limitations, next steps
+- **[Methodology](docs/methodology.md):** pipeline, checks, formulas, regime, signal, backtest, validation
+- **[Data sources](docs/data_sources.md):** Yahoo Finance, the SGX calendar, known gaps, survivorship
+- **[Demo walkthrough](docs/demo.md):** a 5-minute script for showing the project
+- **Notebooks:** [01 data exploration](notebooks/01_data_exploration.ipynb), [02 correlation analysis](notebooks/02_correlation_analysis.ipynb), [03 backtest analysis](notebooks/03_backtest_analysis.ipynb)
+
+## v1 acceptance criteria
+
+- [x] Download and locally cache daily data for all three banks
+- [x] Detect and report missing, stale or invalid data
+- [x] Calculate all rolling metrics without look-ahead bias (tested)
+- [x] Produce a daily Telegram report
+- [x] Send correlation-regime alerts
+- [x] Run a weekly relative-strength backtest
+- [x] Show net-of-cost performance against an equal-weight benchmark
+- [x] Reproduce results from a clean checkout using these instructions
+- [x] Run without paid services or paid data
+
+## Limitations
+
+- **Data:** Yahoo Finance is free but unofficial and can have gaps (23 Nov 2026 is missing).
+- **Backtest simplifications:** fractional shares, flat percentage costs, dividends reinvested without tax.
+- **Small sample:** three stocks and about six years. The universe was chosen today, so there is some survivorship bias.
+- **Scheduling:** runs on a laptop, so missed runs happen if it's off or asleep.
+
+See the research memo for the full list and recommended next steps.
+
+## Disclaimer
+
+Straits Gauge is a student research project. Nothing it produces is investment advice, a recommendation, or an offer to buy or sell any security. Past backtest results do not predict future returns.

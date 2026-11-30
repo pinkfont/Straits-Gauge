@@ -199,3 +199,13 @@ def test_single_day_price_correction_is_not_a_readjustment(settings, market, yah
     assert read_raw(raw_path(settings, "D05.SI"))["close"].iloc[-1] == pytest.approx(
         fixed["D05.SI"]["Close"].iloc[-1]
     )
+
+
+def test_check_only_mode_saves_nothing(settings, yahoo):
+    from straits_gauge.data_loader import process_cache, update_ticker
+
+    for t in settings.tickers:
+        update_ticker(t, settings, yahoo, now=NOW)
+    res = process_cache(settings, now=NOW, write=False)
+    assert res.report.ok and not res.written
+    assert not (settings.path("processed_dir") / "prices.parquet").exists()

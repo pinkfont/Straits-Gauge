@@ -398,8 +398,13 @@ def load_processed(settings: Settings) -> tuple[pd.DataFrame, pd.DataFrame, dict
     return prices, returns, meta
 
 
-def process_cache(settings: Settings, now=None, result: PipelineResult | None = None) -> PipelineResult:
-    """Clean, validate, align and store whatever is in the raw cache (no downloading)."""
+def process_cache(
+    settings: Settings, now=None, result: PipelineResult | None = None, write: bool = True
+) -> PipelineResult:
+    """Clean, validate, align and store whatever is in the raw cache (no downloading).
+
+    write=False only checks the data (used by the notebooks) and saves nothing.
+    """
     result = result or PipelineResult()
     frames: dict[str, pd.DataFrame] = {}
     for stock in settings.universe:
@@ -437,6 +442,8 @@ def process_cache(settings: Settings, now=None, result: PipelineResult | None = 
         "warnings": [str(i) for i in result.report.warnings],
         "downloads": [str(u) for u in result.updates],
     }
+    if not write:
+        return result
     save_processed(settings, prices, returns, ohlcv, meta)
     result.written = True
     return result
