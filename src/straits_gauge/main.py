@@ -1,20 +1,20 @@
 """Command-line entry point.
 
 Commands:
-    python -m straits_gauge.main check            Milestone 1: setup check
-    python -m straits_gauge.main update           Milestone 2: download new prices, validate, store
+    python -m straits_gauge.main check            setup check
+    python -m straits_gauge.main update           download new prices, validate, store
     python -m straits_gauge.main update --full    re-download all history from scratch
     python -m straits_gauge.main validate         re-check the cached data (no downloading)
     python -m straits_gauge.main import-csv D05.SI prices.csv   manual fallback if Yahoo is down
-    python -m straits_gauge.main gauge            Milestone 3: today's gauge from the saved data
+    python -m straits_gauge.main gauge            today's gauge from the saved data
     python -m straits_gauge.main gauge --date 2025-04-09        the gauge for an earlier day
-    python -m straits_gauge.main telegram-test    Milestone 4: find your chat ID and send a test message
+    python -m straits_gauge.main telegram-test    find your chat ID and send a test message
     python -m straits_gauge.main run              the daily job: update + send new Telegram messages
     python -m straits_gauge.main run --dry-run    show what would be sent, send nothing
-    python -m straits_gauge.main backtest         Milestone 5: run the backtest, save report + charts
+    python -m straits_gauge.main backtest         run the backtest, save report + charts
     python -m straits_gauge.main backtest --send  weekly job: update data, backtest, send the Telegram summary
 
-Later milestones add more commands (report, backtest).
+Research only, not investment advice.
 """
 
 from __future__ import annotations
@@ -140,7 +140,7 @@ def run_check(
     if all(secrets.values()):
         line("PASS", "bot token and chat ID found")
     else:
-        line("WARN", "not set yet — fine for now, needed in Milestone 4")
+        line("WARN", "not set yet — only needed for Telegram (see README)")
         warnings += 1
 
     print("\n5. Tickers resolve on Yahoo Finance")
@@ -172,7 +172,7 @@ def run_check(
     if failures:
         print(f"RESULT: {failures} problem(s) to fix, {warnings} warning(s).")
         return 1
-    print(f"RESULT: Milestone 1 setup OK ({warnings} warning(s)).")
+    print(f"RESULT: setup OK ({warnings} warning(s)).")
     return 0
 
 

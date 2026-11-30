@@ -5,7 +5,7 @@ Two levels of problem:
 * ERROR - the data cannot be trusted. Nothing downstream runs and the previous
   processed files are left untouched ("fail safely").
 * WARN  - something looks off. Calculations still run, but the issue is
-  reported (and, from Milestone 4, sent as a Telegram data alert).
+  reported (and sent as a Telegram data alert).
 
 The SGX trading calendar (exchange code XSES) tells us which days the market
 was open, so a public holiday is never mistaken for missing data.

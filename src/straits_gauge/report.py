@@ -1,7 +1,7 @@
 """Turns the daily gauge numbers into the plain-text Straits Gauge report.
 
 The same text is printed by `python -m straits_gauge.main gauge` and, from
-Milestone 4, sent to Telegram.
+sent to Telegram by the daily job.
 """
 
 from __future__ import annotations

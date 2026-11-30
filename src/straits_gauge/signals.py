@@ -4,7 +4,7 @@ Ranking: the bank with the highest relative-strength score is Strong, the
 lowest is Weak, the one in between is Neutral.
 
 Signal: lean towards the Strong bank and away from the Weak one. This is the
-same rule the Milestone 5 backtest will test (45% / 30% / 25%), so the daily
+same rule the backtest tests (45% / 30% / 25%), so the daily
 message and the backtest always describe the same thing.
 
 Confidence is deliberately modest. Until the backtest shows an edge out of
