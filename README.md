@@ -14,7 +14,7 @@ It measures how the three banks are doing *relative to each other* (relative str
 | 2. Data pipeline | Download, cache, validate and update prices | ✅ done |
 | 3. Analytics engine | Returns, volatility, beta, correlation, regimes | ✅ done |
 | 4. Telegram | Daily report and alerts | ✅ done |
-| 5. Backtest | Weekly rotation vs equal-weight benchmark | ⏳ |
+| 5. Backtest | Weekly rotation vs equal-weight benchmark | ✅ done |
 | 6. Docs and release | Methodology, research memo, demo | ⏳ |
 
 ## Setup (Windows)
@@ -161,17 +161,62 @@ Every message, including failed sends, is saved in `logs/telegram_sent.jsonl`. A
 
 ### Running it automatically (Windows)
 
-Double-click `scripts\schedule_windows.bat` once, or run it in Command Prompt. It creates two Windows scheduled tasks, Monday to Friday:
+Double-click `scripts\schedule_windows.bat` once, or run it in Command Prompt. It creates three Windows scheduled tasks:
 
-- **6:30pm**: the main run (SGX closes at 5pm)
-- **8:30pm**: a catch-up in case Yahoo was late. It sends nothing if the 6:30pm run already worked.
+- **6:30pm** (Mon–Fri): the main run (SGX closes at 5pm)
+- **8:30pm** (Mon–Fri): a catch-up in case Yahoo was late. It sends nothing if the 6:30pm run already worked.
+- **Saturday 10am**: the weekly backtest summary (Milestone 5).
 
 Each run is written to `logs\scheduled_run.log`. Your laptop must be on and awake at those times. To remove the tasks:
 
 ```
 schtasks /delete /tn "Straits Gauge 1830" /f
 schtasks /delete /tn "Straits Gauge 2030" /f
+schtasks /delete /tn "Straits Gauge weekly" /f
 ```
+
+## Backtest (Milestone 5)
+
+```
+python -m straits_gauge.main backtest          # run it on the saved data, save report + charts
+python -m straits_gauge.main backtest --send   # weekly job: update data, backtest, send the Telegram summary
+```
+
+**The rule.** It's fixed in advance and never tuned on this data:
+
+1. On the last trading day of each week (normally Friday), rank DBS, OCBC and UOB by relative strength (20-day return ÷ 20-day volatility), using only prices up to that day.
+2. On the **next trading day**, rebalance at the close to 45% Strong / 30% Neutral / 25% Weak. Set `execution_price: next_open` to trade at the open instead.
+3. Hold until next week.
+
+**Benchmark.** One-third in each bank, bought on the same first day and never traded.
+
+**Costs.** 0.10% commission plus 0.05% slippage on every trade, each way, with an optional minimum commission. Every result is shown both **before costs (gross)** and **after costs (net)**.
+
+**Fair testing.**
+- **Out-of-sample:** the last 12 months are reported on their own. Nothing in the rule was chosen by looking at them.
+- **Walk-forward check:** results are also shown year by year. Each year only used data available at the time, so you can see whether the result is steady or comes from one lucky stretch.
+
+**Output** goes to `data/backtests/`:
+
+| File | What's in it |
+|---|---|
+| `report.md` | the full report: results tables, year by year, trading statistics, latest ranking, limitations |
+| `summary.json` | the same numbers, for code or notebooks |
+| `equity.csv` | daily portfolio value, strategy and benchmark, gross and net |
+| `trades.csv`, `weights.csv`, `rankings.csv` | every trade, the daily weights, every weekly ranking |
+| `rolling_12m.csv` | rolling 12-month returns and the difference |
+| `equity.png`, `drawdown.png`, `rolling_12m.png`, `weights.png` | charts |
+
+**Metrics:** total return, CAGR, annualised volatility, Sharpe, Sortino, maximum drawdown, weekly win rate, weeks beating the benchmark, average weekly (trade) return, turnover, number of rebalances, costs paid, realised and unrealised P&L, strategy minus benchmark, and rolling 12-month performance.
+
+**Limitations:**
+- Fractional shares are assumed; SGX board lots are ignored.
+- Dividends are treated as reinvested, via adjusted prices.
+- The three banks were picked today, so there is some survivorship bias.
+- Yahoo data can have gaps.
+- About six years of weekly data is a short sample.
+
+**Weekly Telegram summary.** `scripts\schedule_windows.bat` also adds a **Saturday 10am** task that runs `backtest --send`. The summary is sent at most once per week.
 
 Run the tests with:
 

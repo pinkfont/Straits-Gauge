@@ -172,6 +172,12 @@ def log_message(settings: Settings, msg: Message, ok: bool, error: str = "", now
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")
 
 
+def backtest_message(text: str, data_date: pd.Timestamp) -> Message:
+    """One backtest summary per week of data (so a re-run on Sunday doesn't repeat it)."""
+    year, week, _ = pd.Timestamp(data_date).isocalendar()
+    return Message("backtest", [f"backtest:{year}-W{week:02d}"], text)
+
+
 # --------------------------------------------------------------------------
 # The daily job
 # --------------------------------------------------------------------------

@@ -42,6 +42,8 @@ signal:
 
 backtest:
   rebalance_frequency: "weekly"
+  initial_capital: 100000         # SGD
+  risk_free_rate: 0.0             # yearly, used in Sharpe and Sortino
   lookback_days: 20
   strong_weight: 0.45
   neutral_weight: 0.30
@@ -58,3 +60,4 @@ telegram:
   regime_alerts: true
   ranking_alerts: true     # a bank moves between Strong / Neutral / Weak
   data_alerts: true
+  backtest_alerts: true    # weekly backtest summary (Saturday)

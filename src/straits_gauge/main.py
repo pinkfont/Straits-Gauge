@@ -11,6 +11,8 @@ Commands:
     python -m straits_gauge.main telegram-test    Milestone 4: find your chat ID and send a test message
     python -m straits_gauge.main run              the daily job: update + send new Telegram messages
     python -m straits_gauge.main run --dry-run    show what would be sent, send nothing
+    python -m straits_gauge.main backtest         Milestone 5: run the backtest, save report + charts
+    python -m straits_gauge.main backtest --send  weekly job: update data, backtest, send the Telegram summary
 
 Later milestones add more commands (report, backtest).
 """
@@ -329,6 +331,61 @@ def run_job(settings: Settings, dry_run: bool) -> int:
     return code
 
 
+def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True) -> int:
+    """Backtest from the saved data; with --send, update data first and send the weekly summary."""
+    from straits_gauge import alerts, backtest, data_loader, performance, telegram
+
+    token = chat_id = None
+    if send:
+        secrets = load_secrets()
+        token, chat_id = secrets["TELEGRAM_BOT_TOKEN"], secrets["TELEGRAM_CHAT_ID"]
+        if not (token and chat_id) or telegram.token_problems(token):
+            print("Telegram is not set up correctly yet: run  python -m straits_gauge.main telegram-test  first.")
+            return 1
+        pipeline = data_loader.run_update(settings)
+        print_pipeline(pipeline, "data update (weekly job)")
+
+    try:
+        prices, returns, _ = data_loader.load_processed(settings)
+        ohlcv = pd.read_parquet(settings.path("processed_dir") / "ohlcv.parquet")
+    except FileNotFoundError:
+        print("No processed data yet. Run:  python -m straits_gauge.main update")
+        return 1
+    try:
+        bt = backtest.run_backtest(prices, returns, settings, ohlcv)
+    except ValueError as exc:
+        print(f"Cannot run the backtest: {exc}")
+        return 1
+    rep = performance.build_report(bt, settings)
+    out = performance.save_all(rep, settings, charts=charts)
+    names = {s.ticker: s.short_name for s in settings.universe}
+    text = performance.telegram_text(rep, names)
+    print()
+    print(text)
+    print(f"\nFull report and charts saved in {out}")
+    print("  report.md, summary.json, equity.csv, trades.csv, weights.csv, rankings.csv, rolling_12m.csv,")
+    print("  equity.png, drawdown.png, rolling_12m.png, weights.png")
+
+    if not send:
+        return 0
+    if not settings.section("telegram").get("backtest_alerts", True):
+        print("\nbacktest_alerts is off in settings.yaml - nothing sent.")
+        return 0
+    msg = alerts.backtest_message(text, bt.end)
+    if all(k in alerts.already_sent(settings) for k in msg.keys):
+        print("\nThis week's backtest summary was already sent - not sending again.")
+        return 0
+    try:
+        telegram.send_message(token, chat_id, text)
+    except telegram.TelegramError as exc:
+        alerts.log_message(settings, msg, False, str(exc))
+        print(f"\nTelegram FAILED: {exc} (will retry next run)")
+        return 1
+    alerts.log_message(settings, msg, True)
+    print("\nWeekly backtest summary sent to Telegram.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="straits_gauge", description="Straits Gauge (research only)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -344,6 +401,9 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("telegram-test", help="find your Telegram chat ID and send a test message")
     rp = sub.add_parser("run", help="daily job: update data and send new Telegram messages")
     rp.add_argument("--dry-run", action="store_true", help="show the messages without sending them")
+    bp = sub.add_parser("backtest", help="run the weekly rotation backtest and save the report and charts")
+    bp.add_argument("--send", action="store_true", help="update data first, then send the summary to Telegram")
+    bp.add_argument("--no-charts", action="store_true", help="skip the PNG charts")
     args = parser.parse_args(argv)
 
     if args.command == "check":
@@ -360,6 +420,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_telegram_test(settings)
     if args.command == "run":
         return run_job(settings, args.dry_run)
+    if args.command == "backtest":
+        return run_backtest_cmd(settings, args.send, charts=not args.no_charts)
     if args.command == "gauge":
         return run_gauge(settings, args.date)
     if args.command == "import-csv":
