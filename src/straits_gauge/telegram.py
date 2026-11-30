@@ -73,9 +73,14 @@ class ChatInfo:
     name: str
 
 
+def bot_username(token: str, session=requests) -> str:
+    """The @username of the bot this token belongs to (fails clearly if the token is wrong)."""
+    me = _call(token, "getMe", session=session)
+    return me.get("username", "?")
+
+
 def find_chat_id(token: str, session=requests) -> ChatInfo | None:
     """The chat of the most recent message sent to the bot (you must message it first)."""
-    _call(token, "getMe", session=session)  # fails fast with a clear message if the token is wrong
     updates = _call(token, "getUpdates", {"timeout": 0}, session)
     for upd in reversed(updates):
         msg = upd.get("message") or upd.get("edited_message") or upd.get("channel_post") or upd.get("my_chat_member")

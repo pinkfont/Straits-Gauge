@@ -267,11 +267,16 @@ def run_telegram_test(settings: Settings) -> int:
         print("TELEGRAM_CHAT_ID in .env isn't a number - ignoring it and looking it up again.")
         chat_id = None
     try:
+        bot = telegram.bot_username(token)
+        print(f"Token OK - it belongs to the bot @{bot}")
         if not chat_id:
             print("No chat ID in .env yet - looking for your latest message to the bot...")
             chat = telegram.find_chat_id(token)
             if chat is None:
-                print("No messages found. Open your bot in Telegram, send it 'hi', then run this again.")
+                print(f"No messages found. In Telegram, search for @{bot}, open it, send 'hi',")
+                print("then run this again within a few minutes.")
+                print(f"If @{bot} is not your Straits Gauge bot, or it's already used by another program")
+                print("(like Lastcall), that program takes the messages first: make a new bot with BotFather.")
                 return 1
             chat_id = chat.chat_id
             telegram.save_env_value(DEFAULT_ENV, "TELEGRAM_CHAT_ID", chat_id)

@@ -65,6 +65,13 @@ def test_find_chat_id_none_when_no_messages():
     assert find_chat_id("T", session=s) is None
 
 
+def test_bot_username():
+    from straits_gauge.telegram import bot_username
+
+    s = FakeSession({"getMe": {"ok": True, "result": {"username": "straits_gauge_bot"}}})
+    assert bot_username("T", session=s) == "straits_gauge_bot"
+
+
 def test_save_env_value_keeps_other_lines(tmp_path):
     env = tmp_path / ".env"
     env.write_text("TELEGRAM_BOT_TOKEN=abc:123\nTELEGRAM_CHAT_ID=\n", encoding="utf-8")
