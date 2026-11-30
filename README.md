@@ -185,6 +185,10 @@ logs/                     run logs and the Telegram message log (local only)
 
 See the research memo for the full list and recommended next steps.
 
+## Credits
+
+Built by [pinkfont](https://github.com/pinkfont), with Claude (Anthropic) as an AI coding assistant.
+
 ## Disclaimer
 
 Straits Gauge is a student research project. Nothing it produces is investment advice, a recommendation, or an offer to buy or sell any security. Past backtest results do not predict future returns.
