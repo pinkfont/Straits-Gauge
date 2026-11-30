@@ -13,7 +13,7 @@ It measures how the three banks are doing *relative to each other* (relative str
 | 1. Local environment | Python setup, packages, settings, ticker check | ✅ done |
 | 2. Data pipeline | Download, cache, validate and update prices | ✅ done |
 | 3. Analytics engine | Returns, volatility, beta, correlation, regimes | ✅ done |
-| 4. Telegram | Daily report and alerts | ⏳ |
+| 4. Telegram | Daily report and alerts | ✅ done |
 | 5. Backtest | Weekly rotation vs equal-weight benchmark | ⏳ |
 | 6. Docs and release | Methodology, research memo, demo | ⏳ |
 
@@ -118,6 +118,60 @@ Every metric is **trailing**: the value for a day uses only prices up to that da
 
 - **Medium**: the regime is Normal on both the 20-day and 60-day windows, *and* the ranking has held for at least 5 trading days (`signal.stable_days_for_medium` in settings).
 - **Low**: everything else. The report's "Why" line says which condition failed.
+
+## Telegram (Milestone 4)
+
+### One-time setup
+
+1. In Telegram, message **@BotFather**, send `/newbot`, and follow the steps. It gives you a **token**.
+2. Put the token in `.env` (create it with `notepad .env` if it doesn't exist):
+   ```
+   TELEGRAM_BOT_TOKEN=123456789:ABC...
+   TELEGRAM_CHAT_ID=
+   ```
+   Never paste the token anywhere else. `.env` is ignored by Git.
+3. Open your bot in Telegram and send it "hi".
+4. Run:
+   ```
+   python -m straits_gauge.main telegram-test
+   ```
+   This finds your chat ID, saves it into `.env`, and sends you a test message.
+
+### The daily job
+
+```
+python -m straits_gauge.main run            # update data, send whatever is new
+python -m straits_gauge.main run --dry-run  # show what would be sent, send nothing
+```
+
+| Message | When |
+|---|---|
+| Daily gauge | Once per new trading day of data |
+| Regime alert | The 20-day correlation regime changed since the previous trading day |
+| Ranking alert | A bank moved between Strong / Neutral / Weak (with the scores behind it) |
+| Data warning / problem | Missing, stale or invalid data, or a failed download |
+
+**No duplicates.** Every message has a key, and a key that was already sent is never sent again. That means:
+
+- running the job twice in a day, or on a weekend, never repeats the daily report;
+- live problems (stale data, failed downloads, errors) are sent at most once per day while they last;
+- a problem in *old* history (for example one missing day last year) is sent once and then stays quiet.
+
+Every message, including failed sends, is saved in `logs/telegram_sent.jsonl`. A failed send is retried on the next run.
+
+### Running it automatically (Windows)
+
+Double-click `scripts\schedule_windows.bat` once, or run it in Command Prompt. It creates two Windows scheduled tasks, Monday to Friday:
+
+- **6:30pm**: the main run (SGX closes at 5pm)
+- **8:30pm**: a catch-up in case Yahoo was late. It sends nothing if the 6:30pm run already worked.
+
+Each run is written to `logs\scheduled_run.log`. Your laptop must be on and awake at those times. To remove the tasks:
+
+```
+schtasks /delete /tn "Straits Gauge 1830" /f
+schtasks /delete /tn "Straits Gauge 2030" /f
+```
 
 Run the tests with:
 

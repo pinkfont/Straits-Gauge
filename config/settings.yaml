@@ -56,4 +56,5 @@ telegram:
   enabled: true
   daily_report: true
   regime_alerts: true
+  ranking_alerts: true     # a bank moves between Strong / Neutral / Weak
   data_alerts: true

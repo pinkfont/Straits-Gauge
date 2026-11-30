@@ -8,6 +8,9 @@ Commands:
     python -m straits_gauge.main import-csv D05.SI prices.csv   manual fallback if Yahoo is down
     python -m straits_gauge.main gauge            Milestone 3: today's gauge from the saved data
     python -m straits_gauge.main gauge --date 2025-04-09        the gauge for an earlier day
+    python -m straits_gauge.main telegram-test    Milestone 4: find your chat ID and send a test message
+    python -m straits_gauge.main run              the daily job: update + send new Telegram messages
+    python -m straits_gauge.main run --dry-run    show what would be sent, send nothing
 
 Later milestones add more commands (report, backtest).
 """
@@ -22,7 +25,7 @@ from typing import Callable
 
 import pandas as pd
 
-from straits_gauge.config import PROJECT_ROOT, ConfigError, Settings, load_secrets, load_settings
+from straits_gauge.config import DEFAULT_ENV, PROJECT_ROOT, ConfigError, Settings, load_secrets, load_settings
 
 REQUIRED_PACKAGES = [
     ("pandas", "pandas"),
@@ -248,6 +251,72 @@ def run_gauge(settings: Settings, date: str | None = None) -> int:
     return 0
 
 
+def run_telegram_test(settings: Settings) -> int:
+    from straits_gauge import alerts, telegram
+
+    secrets = load_secrets()
+    token, chat_id = secrets["TELEGRAM_BOT_TOKEN"], secrets["TELEGRAM_CHAT_ID"]
+    if not token:
+        print("No bot token found. Open .env and set TELEGRAM_BOT_TOKEN=<the token from BotFather>.")
+        return 1
+    try:
+        if not chat_id:
+            print("No chat ID in .env yet - looking for your latest message to the bot...")
+            chat = telegram.find_chat_id(token)
+            if chat is None:
+                print("No messages found. Open your bot in Telegram, send it 'hi', then run this again.")
+                return 1
+            chat_id = chat.chat_id
+            telegram.save_env_value(DEFAULT_ENV, "TELEGRAM_CHAT_ID", chat_id)
+            print(f"Found the chat with {chat.name}. Saved TELEGRAM_CHAT_ID to .env.")
+        text = (
+            "Straits Gauge is connected.\n\n"
+            "You'll get the daily DBS / OCBC / UOB gauge here after the SGX close, plus regime, "
+            "ranking and data alerts.\n\n" + "Research signal only, not investment advice."
+        )
+        telegram.send_message(token, chat_id, text)
+    except telegram.TelegramError as exc:
+        print(f"Telegram error: {exc}")
+        return 1
+    alerts.log_message(settings, alerts.Message("test", [], text), True)
+    print("Test message sent. Check Telegram.")
+    return 0
+
+
+def run_job(settings: Settings, dry_run: bool) -> int:
+    """The daily job: update data, then send only what's new."""
+    from straits_gauge import alerts, telegram
+
+    tcfg = settings.section("telegram")
+    send = None
+    if not dry_run and tcfg.get("enabled", True):
+        secrets = load_secrets()
+        token, chat_id = secrets["TELEGRAM_BOT_TOKEN"], secrets["TELEGRAM_CHAT_ID"]
+        if not (token and chat_id):
+            print("Telegram is not set up yet: run  python -m straits_gauge.main telegram-test  first.")
+            return 1
+
+        def send(text: str) -> None:
+            telegram.send_message(token, chat_id, text)
+
+    result = alerts.run_daily(settings, send)
+    code = print_pipeline(result.pipeline, "daily run")
+    mode = "DRY RUN - nothing sent" if send is None else "Telegram"
+    lines = [f"\n{mode}: {len(result.planned)} new message(s), {result.skipped_duplicates} already sent earlier"]
+    if send is None:
+        for m in result.planned:
+            lines += [f"\n----- [{m.kind}] -----", m.text]
+    else:
+        lines += [f"  sent: {m.kind}" for m in result.sent]
+        lines += [f"  FAILED: {m.kind} - {err} (will retry next run)" for m, err in result.failed]
+    text = "\n".join(lines)
+    print(text)
+    _log(text)
+    if result.failed:
+        return 1
+    return code
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="straits_gauge", description="Straits Gauge (research only)")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -260,6 +329,9 @@ def main(argv: list[str] | None = None) -> int:
     imp.add_argument("csv", help="path to the CSV file")
     gp = sub.add_parser("gauge", help="compute the rolling metrics and show the daily gauge")
     gp.add_argument("--date", help="show an earlier day, e.g. 2025-04-09 (default: latest)")
+    sub.add_parser("telegram-test", help="find your Telegram chat ID and send a test message")
+    rp = sub.add_parser("run", help="daily job: update data and send new Telegram messages")
+    rp.add_argument("--dry-run", action="store_true", help="show the messages without sending them")
     args = parser.parse_args(argv)
 
     if args.command == "check":
@@ -272,6 +344,10 @@ def main(argv: list[str] | None = None) -> int:
         return print_pipeline(data_loader.run_update(settings, full=args.full), "data update")
     if args.command == "validate":
         return print_pipeline(data_loader.process_cache(settings), "data validation (cached data)")
+    if args.command == "telegram-test":
+        return run_telegram_test(settings)
+    if args.command == "run":
+        return run_job(settings, args.dry_run)
     if args.command == "gauge":
         return run_gauge(settings, args.date)
     if args.command == "import-csv":
