@@ -256,9 +256,16 @@ def run_telegram_test(settings: Settings) -> int:
 
     secrets = load_secrets()
     token, chat_id = secrets["TELEGRAM_BOT_TOKEN"], secrets["TELEGRAM_CHAT_ID"]
-    if not token:
-        print("No bot token found. Open .env and set TELEGRAM_BOT_TOKEN=<the token from BotFather>.")
+    problems = telegram.token_problems(token)
+    if problems:
+        print("The bot token in .env doesn't look right:")
+        for p in problems:
+            print(f"  - {p}")
+        print("Fix it with:  notepad .env   (the line should be TELEGRAM_BOT_TOKEN=123456789:AAE...)")
         return 1
+    if chat_id and not telegram.CHAT_ID_PATTERN.match(chat_id.strip()):
+        print("TELEGRAM_CHAT_ID in .env isn't a number - ignoring it and looking it up again.")
+        chat_id = None
     try:
         if not chat_id:
             print("No chat ID in .env yet - looking for your latest message to the bot...")
@@ -292,8 +299,8 @@ def run_job(settings: Settings, dry_run: bool) -> int:
     if not dry_run and tcfg.get("enabled", True):
         secrets = load_secrets()
         token, chat_id = secrets["TELEGRAM_BOT_TOKEN"], secrets["TELEGRAM_CHAT_ID"]
-        if not (token and chat_id):
-            print("Telegram is not set up yet: run  python -m straits_gauge.main telegram-test  first.")
+        if not (token and chat_id) or telegram.token_problems(token) or not telegram.CHAT_ID_PATTERN.match(chat_id.strip()):
+            print("Telegram is not set up correctly yet: run  python -m straits_gauge.main telegram-test  first.")
             return 1
 
         def send(text: str) -> None:

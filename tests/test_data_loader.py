@@ -113,7 +113,8 @@ def test_unfinished_day_is_ignored(settings, market, yahoo):
     yahoo.market = extra
     res = run_update(settings, yahoo, now="2026-11-30 14:00")
     assert res.ok and res.last_date == "2026-11-27"
-    assert ("WARN", "D05.SI", "unfinished_day") in checks(res)
+    # The half-day bar is dropped before it reaches the cache, so there's nothing to warn about
+    assert read_raw(raw_path(settings, "D05.SI")).index.max() == pd.Timestamp("2026-11-27")
 
 
 def test_phantom_holiday_row_is_removed(settings, market, yahoo):
@@ -163,3 +164,38 @@ def test_import_csv_fallback(settings, market, yahoo, tmp_path):
     res = import_csv("D05.SI", csv, settings)
     assert res.mode == "imported"
     assert read_raw(raw_path(settings, "D05.SI"))["close"].iloc[-1] == 50.0
+
+
+def test_unfinished_day_is_never_cached_and_no_false_readjust(settings, market, yahoo):
+    """Monday 10:30am: Yahoo shows a half-day bar. It must not be stored, and a
+    later run with a different half-day price must NOT trigger a full re-download."""
+    monday = pd.Timestamp("2026-11-30", tz="Asia/Singapore")
+
+    def with_monday(scale):
+        out = {}
+        for t, df in market.items():
+            bar = df.iloc[[-1]].set_axis([monday]).copy()
+            bar[["Open", "High", "Low", "Close", "Adj Close"]] *= scale
+            out[t] = pd.concat([df, bar])
+        return out
+
+    yahoo.market = with_monday(1.01)
+    run_update(settings, yahoo, now="2026-11-30 10:30")
+    assert read_raw(raw_path(settings, "D05.SI")).index.max() == pd.Timestamp("2026-11-27")
+
+    yahoo.market = with_monday(1.02)
+    res = run_update(settings, yahoo, now="2026-11-30 11:30")
+    assert [u.mode for u in res.updates] == ["incremental"] * 3
+
+
+def test_single_day_price_correction_is_not_a_readjustment(settings, market, yahoo):
+    run_update(settings, yahoo, now=NOW)
+    fixed = {t: df.copy() for t, df in market.items()}
+    fixed["D05.SI"].iloc[-1, fixed["D05.SI"].columns.get_loc("Close")] *= 1.002
+    fixed["D05.SI"].iloc[-1, fixed["D05.SI"].columns.get_loc("Adj Close")] *= 1.002
+    yahoo.market = fixed
+    res = run_update(settings, yahoo, now=NOW)
+    assert res.updates[0].mode == "incremental"
+    assert read_raw(raw_path(settings, "D05.SI"))["close"].iloc[-1] == pytest.approx(
+        fixed["D05.SI"]["Close"].iloc[-1]
+    )

@@ -36,6 +36,7 @@ def _call(token: str, method: str, payload: dict | None = None, session=requests
         desc = data.get("description", f"HTTP {resp.status_code}")
         hint = {
             401: " - the bot token in .env is wrong",
+            404: " - the bot token in .env is wrong or incomplete",
             400: " - check TELEGRAM_CHAT_ID in .env",
             403: " - you may have blocked the bot; open it in Telegram and press Start",
         }.get(data.get("error_code"), "")
@@ -84,6 +85,34 @@ def find_chat_id(token: str, session=requests) -> ChatInfo | None:
         name = chat.get("title") or " ".join(x for x in (chat.get("first_name"), chat.get("last_name")) if x)
         return ChatInfo(str(chat["id"]), name or chat.get("username", "?"))
     return None
+
+
+TOKEN_PATTERN = re.compile(r"^\d{5,}:[A-Za-z0-9_-]{30,}$")
+CHAT_ID_PATTERN = re.compile(r"^-?\d+$")
+
+
+def token_problems(token: str | None) -> list[str]:
+    """What looks wrong with a bot token, described WITHOUT revealing it."""
+    if not token:
+        return ["TELEGRAM_BOT_TOKEN is empty"]
+    if TOKEN_PATTERN.match(token):
+        return []
+    problems = []
+    if token != token.strip():
+        problems.append("it has spaces before or after it")
+    if token.strip()[:1] in "\"'" or token.strip()[-1:] in "\"'":
+        problems.append("it has quote marks around it - remove them")
+    if token.lower().startswith("bot"):
+        problems.append("it starts with 'bot' - remove that, start from the numbers")
+    if " " in token.strip():
+        problems.append("it has a space in the middle")
+    if ":" not in token:
+        problems.append("it has no ':' - copy the WHOLE token (numbers, colon, letters)")
+    if any(w in token.lower() for w in ("paste", "your", "token")):
+        problems.append("it still looks like the placeholder text, not the real token")
+    if not problems:
+        problems.append(f"it doesn't look like a BotFather token ({len(token)} characters; expected like 123456789:AAE...)")
+    return problems
 
 
 def save_env_value(env_path: Path, key: str, value: str) -> None:

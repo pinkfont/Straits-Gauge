@@ -77,3 +77,29 @@ def test_save_env_value_adds_missing_line(tmp_path):
     env.write_text("TELEGRAM_BOT_TOKEN=abc:123", encoding="utf-8")
     save_env_value(env, "TELEGRAM_CHAT_ID", "9")
     assert env.read_text(encoding="utf-8").splitlines() == ["TELEGRAM_BOT_TOKEN=abc:123", "TELEGRAM_CHAT_ID=9"]
+
+
+from straits_gauge.telegram import token_problems
+
+GOOD = "1234567890:AAEhBP0av28aBcDeFgHiJkLmNoPqRsTuVwXyZ"
+
+
+def test_good_token_has_no_problems():
+    assert token_problems(GOOD) == []
+
+
+@pytest.mark.parametrize(
+    "token, words",
+    [
+        (None, "empty"),
+        (f'"{GOOD}"', "quote"),
+        (f"bot{GOOD}", "starts with 'bot'"),
+        (f" {GOOD} ", "spaces"),
+        ("paste_your_token_here", "placeholder"),
+        ("AAEhBP0av28aBcDeFgHiJkLmNoPqRsTuVwXyZ", "no ':'"),
+    ],
+)
+def test_token_problems_are_explained(token, words):
+    problems = token_problems(token)
+    assert problems and any(words in p for p in problems)
+    assert all(GOOD not in p for p in problems)  # never echo the token back

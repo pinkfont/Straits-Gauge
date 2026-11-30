@@ -163,12 +163,18 @@ def merge(cached: pd.DataFrame | None, new: pd.DataFrame) -> pd.DataFrame:
 
 
 def history_was_readjusted(cached: pd.DataFrame, new: pd.DataFrame) -> bool:
-    """True if Yahoo has rescaled past Adj Close (e.g. after a dividend)."""
+    """True if Yahoo has rescaled past Adj Close (e.g. after a dividend).
+
+    Compares the adjustment factor (Adj Close / Close) on the overlapping days.
+    A dividend changes that factor for every past day. A plain correction to one
+    day's price changes Close and Adj Close together, so the factor stays the
+    same and the normal merge handles it.
+    """
     common = cached.index.intersection(new.index)
     if len(common) == 0:
         return True
-    a = cached.loc[common, "adj_close"]
-    b = new.loc[common, "adj_close"]
+    a = cached.loc[common, "adj_close"] / cached.loc[common, "close"]
+    b = new.loc[common, "adj_close"] / new.loc[common, "close"]
     both = a.notna() & b.notna()
     if not both.any():
         return False
@@ -205,9 +211,14 @@ def update_ticker(
     cached = None if full else read_raw(path)
     now = to_sgt(now)
     end = pd.Timestamp(now.date()) + pd.Timedelta(days=1)  # end is exclusive, so include today
+    # Never store a day whose 5pm close hasn't happened: its prices are still moving.
+    latest = latest_completed_session(now, data_cfg.get("exchange_calendar", "XSES"))
+    if cached is not None:
+        cached = cached[cached.index <= latest]
 
     def download(start) -> pd.DataFrame:
-        return normalize(fetch(ticker, pd.Timestamp(start), end))
+        got = normalize(fetch(ticker, pd.Timestamp(start), end))
+        return got[got.index <= latest]
 
     try:
         if cached is None or cached.empty:
