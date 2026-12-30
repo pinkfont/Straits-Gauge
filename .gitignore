@@ -1,5 +1,11 @@
-# Secrets — never commit these
-.env
+# Secrets — never commit these (any .env copy or backup; only the blank template is shared)
+.env*
+!.env.example
+
+# Private working notes and local tool settings
+CONTEXT.md
+Straits_Gauge_Handoff*
+.claude/
 
 # Virtual environment
 .venv/

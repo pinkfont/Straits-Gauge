@@ -1,6 +1,7 @@
 # Research memo: does relative strength help you choose between DBS, OCBC and UOB?
 
 **Data:** 4 Jan 2021 to 27 Nov 2026 (1,483 SGX trading days), Yahoo Finance adjusted closes
+**Snapshot:** all results are as of 27 Nov 2026; later weekly runs will differ slightly (see the README)
 **Code:** this repository; every number below comes from `python -m straits_gauge.main backtest` and `notebooks/`
 
 _Research only, not investment advice. Past backtest results do not predict future returns._

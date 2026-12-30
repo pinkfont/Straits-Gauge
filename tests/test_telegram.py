@@ -51,13 +51,13 @@ def test_find_chat_id_uses_latest_message():
                 "ok": True,
                 "result": [
                     {"message": {"chat": {"id": 111, "first_name": "Old"}}},
-                    {"message": {"chat": {"id": 222, "first_name": "Isaac"}}},
+                    {"message": {"chat": {"id": 222, "first_name": "Newest"}}},
                 ],
             },
         }
     )
     chat = find_chat_id("T", session=s)
-    assert chat.chat_id == "222" and chat.name == "Isaac"
+    assert chat.chat_id == "222" and chat.name == "Newest"
 
 
 def test_find_chat_id_none_when_no_messages():

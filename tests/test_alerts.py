@@ -107,6 +107,7 @@ def test_errors_send_data_problem_and_no_report(settings, yahoo):
     res = alerts.run_daily(settings, inbox, yahoo, now=NOW)
     assert kinds(res.sent) == ["data"]
     assert "DATA PROBLEM" in inbox.texts[0] and "No report was produced" in inbox.texts[0]
+    assert "not investment advice" in inbox.texts[0]
 
 
 def test_unfinished_day_is_not_alerted(settings, market, yahoo):

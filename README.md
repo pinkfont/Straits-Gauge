@@ -24,6 +24,7 @@ Every trading day it downloads and checks prices, measures how the three banks a
 
 - **Behind after costs in all 8 variations** of a sensitivity check fixed in advance: monthly rebalancing, 60-day lookback, trading at the open, and more.
 - **The ranking doesn't predict the next week:** mean rank correlation with next week's returns is +0.01 (t = 0.24).
+- **Snapshot date:** these figures are as of 27 Nov 2026. In the 26 Dec 2026 weekly run, 7 of the 8 variations were behind after costs, including the main rule (−13.5 pts); monthly + 60-day was +1.3 pts, too small to count as evidence of an edge.
 - **Conclusion:** among these three closely linked banks, short-term relative strength is mostly noise, and acting on it just pays costs. Straits Gauge is useful as a **monitor**, not as a trading signal.
 
 The full write-up is in **[docs/research_memo.md](docs/research_memo.md)**.
@@ -52,8 +53,8 @@ Everything is free: no paid data, APIs or subscriptions.
 You need **Python 3.11+** and **Git**.
 
 ```powershell
-git clone https://github.com/pinkfont/straits-gauge
-cd straits-gauge
+git clone https://github.com/pinkfont/Straits-Gauge
+cd Straits-Gauge
 
 py -3 -m venv .venv
 .\.venv\Scripts\Activate.ps1          # Command Prompt: .venv\Scripts\activate.bat
@@ -94,7 +95,7 @@ This creates three scheduled tasks:
 - **Weekdays 8:30pm:** a catch-up, which sends nothing if 6:30pm worked.
 - **Saturday 10am:** the weekly backtest summary.
 
-The laptop must be on and awake at those times. Logs go to `logs\`.
+The laptop must be on, awake and plugged in at those times: by default, Windows doesn't start scheduled tasks on battery. Logs go to `logs\`.
 
 ---
 
@@ -181,7 +182,7 @@ logs/                     run logs and the Telegram message log (local only)
 - **Data:** Yahoo Finance is free but unofficial and can have gaps (23 Nov 2026 is missing).
 - **Backtest simplifications:** fractional shares, flat percentage costs, dividends reinvested without tax.
 - **Small sample:** three stocks and about six years. The universe was chosen today, so there is some survivorship bias.
-- **Scheduling:** runs on a laptop, so missed runs happen if it's off or asleep.
+- **Scheduling:** runs on a laptop, so missed runs happen if it's off, asleep or on battery.
 
 See the research memo for the full list and recommended next steps.
 

@@ -129,7 +129,7 @@ def data_message(issues: list[Issue], sent: set[str], now, data_date: str) -> Me
     lines += [f"- {i}" for _, i in new]
     if errors:
         lines += ["", "No report was produced from this data. The previous saved data is unchanged."]
-    lines += ["", f"Latest good data: {data_date or 'none yet'}"]
+    lines += ["", f"Latest good data: {data_date or 'none yet'}", DISCLAIMER]
     return Message("data", [k for k, _ in new], "\n".join(lines))
 
 

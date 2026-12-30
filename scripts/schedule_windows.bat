@@ -15,4 +15,4 @@ schtasks /create /f /tn "Straits Gauge 1830" /tr "\"%DAILY%\"" /sc weekly /d MON
 schtasks /create /f /tn "Straits Gauge 2030" /tr "\"%DAILY%\"" /sc weekly /d MON,TUE,WED,THU,FRI /st 20:30
 schtasks /create /f /tn "Straits Gauge weekly" /tr "\"%WEEKLY%\"" /sc weekly /d SAT /st 10:00
 echo.
-echo Done. Your laptop must be switched on (not asleep) at those times for the tasks to run.
+echo Done. Your laptop must be switched on, awake and plugged in at those times for the tasks to run.
