@@ -95,7 +95,7 @@ This creates three scheduled tasks:
 - **Weekdays 8:30pm:** a catch-up, which sends nothing if 6:30pm worked.
 - **Saturday 10am:** the weekly backtest summary.
 
-The laptop must be on, awake and plugged in at those times: by default, Windows doesn't start scheduled tasks on battery. Logs go to `logs\`.
+The laptop must be on, awake and signed in, but it can be on battery. If the 8:30pm or Saturday run is missed, it starts when the laptop is back. Logs go to `logs\`.
 
 ---
 
@@ -182,7 +182,7 @@ logs/                     run logs and the Telegram message log (local only)
 - **Data:** Yahoo Finance is free but unofficial and can have gaps (23 Nov 2026 is missing).
 - **Backtest simplifications:** fractional shares, flat percentage costs, dividends reinvested without tax.
 - **Small sample:** three stocks and about six years. The universe was chosen today, so there is some survivorship bias.
-- **Scheduling:** runs on a laptop, so missed runs happen if it's off, asleep or on battery.
+- **Scheduling:** runs on a laptop, so reports arrive late, and some days are skipped, if it's off or asleep.
 
 See the research memo for the full list and recommended next steps.
 
