@@ -76,10 +76,12 @@ The 60-day regime is also shown. When the two disagree, the report flags that th
 | Message | Sent when | Duplicate key |
 |---|---|---|
 | Daily gauge | a new trading day of data exists | `daily:<data date>` |
-| Regime alert | 20-day regime differs from the previous trading day | `regime:<date>:<regime>` |
-| Ranking alert | any bank moved between Strong / Neutral / Weak | `ranking:<date>:<order>` |
+| Regime alert | 20-day regime differs from the last daily report sent | `regime:<date>:<regime>` |
+| Ranking alert | any bank moved between Strong / Neutral / Weak since the last daily report sent | `ranking:<date>:<order>` |
 | Data warning or problem | a new data issue | live problems: once per calendar day; problems in old history: once ever |
 | Weekly backtest | Saturday job | `backtest:<ISO year-week>` |
+
+The last report sent is normally the previous trading day. If days were missed, the comparison goes back to the last report that arrived, so a change during the gap still alerts. A change that reversed within the gap does not.
 
 A key that was sent successfully is never sent again. Every message, including failed sends, is logged to `logs/telegram_sent.jsonl`, and a failed send is retried on the next run. Every message is labelled research-only.
 

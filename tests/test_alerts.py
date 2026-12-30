@@ -148,3 +148,60 @@ def test_regime_alert_only_on_change(ind, settings):
     msg = alerts.regime_message(g)
     assert "Normal differentiation -> High sector correlation" in msg.text
     assert "less reliable" in msg.text
+
+
+# ---- changes during missed days -------------------------------------------
+
+
+def test_last_report_date_ignores_other_messages_and_same_day():
+    sent = {"daily:2026-12-07", "daily:2026-12-11", "daily:2026-12-24", "regime:2026-12-23:x", "backtest:2026-W52"}
+    assert alerts.last_report_date(sent, pd.Timestamp("2026-12-24")) == pd.Timestamp("2026-12-11")
+    assert alerts.last_report_date(set(), pd.Timestamp("2026-12-24")) is None
+
+
+def _gap_case(column):
+    """(report day, day): nothing changed on the final day, but it did since the report day."""
+    n = len(column)
+    for i in range(100, n):
+        if column.iloc[i] == column.iloc[i - 1] and column.iloc[i] != column.iloc[i - 4]:
+            return column.index[i - 4], column.index[i]
+    raise AssertionError("synthetic data has no such case")
+
+
+def test_ranking_change_during_missed_days_is_alerted(ind, settings):
+    last, day = _gap_case(label_history(ind.rs))
+    assert alerts.ranking_message(build_gauge(ind, settings, date=day)) is None  # old behaviour: silent
+    msg = alerts.ranking_message(build_gauge(ind, settings, date=day, since=last))
+    assert msg is not None and f"Compared with: your last report ({last:%d %b %Y})" in msg.text
+
+
+def test_regime_change_during_missed_days_is_alerted(ind, settings):
+    last, day = ind.prices.index[-4], ind.prices.index[-1]
+    ind.corr_short.loc[:last, "average"] = 0.70  # Normal on the day of the last report...
+    ind.corr_short.loc[ind.prices.index[-3]:, "average"] = 0.90  # ...High from the next day on
+    assert alerts.regime_message(build_gauge(ind, settings, date=day)) is None
+    g = build_gauge(ind, settings, date=day, since=last)
+    msg = alerts.regime_message(g)
+    assert "Normal differentiation -> High sector correlation" in msg.text
+    assert msg.keys == [f"regime:{g.date}:{g.regime}"]  # key format must never change
+
+
+def test_no_missed_days_compares_with_last_close(ind, settings):
+    days = ind.prices.index
+    g = build_gauge(ind, settings, since=days[-2])
+    assert g == build_gauge(ind, settings) and not g.days_skipped
+
+
+def test_daily_job_uses_last_sent_report(settings, yahoo):
+    old = "2026-11-10"
+    msg = alerts.Message("daily", [f"daily:{old}"], "x")
+    alerts.log_message(settings, msg, True, now=NOW)
+    failed = alerts.Message("daily", ["daily:2026-11-20"], "x")
+    alerts.log_message(settings, failed, False, "network down", now=NOW)
+    inbox = Inbox()
+    alerts.run_daily(settings, inbox, yahoo, now=NOW)
+    changed = [t for t in inbox.texts if "ALERT" in t]
+    assert changed and all("your last report (10 Nov 2026)" in t for t in changed)
+    n = len(inbox.texts)
+    alerts.run_daily(settings, inbox, yahoo, now=NOW)
+    assert len(inbox.texts) == n  # still no duplicates

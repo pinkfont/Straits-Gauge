@@ -27,8 +27,13 @@ def num(x: float, digits: int = 2) -> str:
     return "n/a" if x is None or math.isnan(x) else f"{x:.{digits}f}"
 
 
+def since_text(g: Gauge) -> str:
+    """'last close', or the date of the last report if trading days were missed since then."""
+    return f"your last report ({pd.Timestamp(g.compared_with):%d %b %Y})" if g.days_skipped else "last close"
+
+
 def changes(g: Gauge) -> list[str]:
-    """Plain-English lines about what changed since the previous trading day."""
+    """Plain-English lines about what changed since the comparison day."""
     out = []
     if g.regime_changed:
         out.append(f"Regime changed: {g.previous_regime} -> {g.regime}")
@@ -64,7 +69,7 @@ def format_gauge(g: Gauge) -> str:
         lines.append(f"({l}d regime: {g.regime_long} - regime may be shifting)")
     ch = changes(g)
     if ch:
-        lines += ["", "Changes since last close:"] + [f"- {c}" for c in ch]
+        lines += ["", f"Changes since {since_text(g)}:"] + [f"- {c}" for c in ch]
     lines += [
         "",
         f"Signal: {g.signal.text}",

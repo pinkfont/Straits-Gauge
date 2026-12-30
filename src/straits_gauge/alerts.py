@@ -7,9 +7,12 @@ The daily job (`python -m straits_gauge.main run`) does:
 Message types
 -------------
 daily    the full gauge report, once per data date
-regime   the 20-day correlation regime changed since the previous trading day
-ranking  a bank moved between Strong / Neutral / Weak
+regime   the 20-day correlation regime changed since the last daily report sent
+ranking  a bank moved between Strong / Neutral / Weak since then
 data     missing, stale or invalid data
+
+Comparing with the last report sent (normally the previous trading day) means a
+change that happened while the laptop was off still triggers an alert.
 
 Duplicates
 ----------
@@ -39,7 +42,7 @@ import pandas as pd
 from straits_gauge import data_loader, indicators, signals
 from straits_gauge.config import Settings
 from straits_gauge.data_quality import ERROR, Issue, to_sgt
-from straits_gauge.report import DISCLAIMER, format_gauge, num, pct
+from straits_gauge.report import DISCLAIMER, format_gauge, num, pct, since_text
 from straits_gauge.regime import INTERPRETATION
 
 # Problems about the data RIGHT NOW: alert at most once per day while they last.
@@ -72,6 +75,7 @@ def regime_message(g: signals.Gauge) -> Message | None:
             f"STRAITS GAUGE ALERT - regime change ({pd.Timestamp(g.date):%d %b %Y})",
             "",
             f"{g.previous_regime} -> {g.regime}",
+            f"Compared with: {since_text(g)}",
             f"Average {g.short_window}d correlation: {num(g.avg_corr_short)}",
             INTERPRETATION.get(g.regime, ""),
             "",
@@ -96,6 +100,7 @@ def ranking_message(g: signals.Gauge) -> Message | None:
     text = "\n".join(
         [f"STRAITS GAUGE ALERT - ranking change ({pd.Timestamp(g.date):%d %b %Y})", ""]
         + moved
+        + [f"Compared with: {since_text(g)}"]
         + ["", "New ranking (relative strength = return / volatility):"]
         + why
         + ["", f"Data as of: {g.date} close", DISCLAIMER]
@@ -157,6 +162,12 @@ def already_sent(settings: Settings) -> set[str]:
     return keys
 
 
+def last_report_date(sent: set[str], before: pd.Timestamp) -> pd.Timestamp | None:
+    """Data date of the latest daily report sent for a day before `before`, if any."""
+    dates = [pd.Timestamp(k.removeprefix("daily:")) for k in sent if k.startswith("daily:")]
+    return max((d for d in dates if d < before), default=None)
+
+
 def log_message(settings: Settings, msg: Message, ok: bool, error: str = "", now=None) -> None:
     path = sent_log_path(settings)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -204,7 +215,8 @@ def plan_messages(settings: Settings, pipeline: data_loader.PipelineResult, now=
     data_date = pipeline.last_date
     if pipeline.ok:
         prices, returns, meta = data_loader.load_processed(settings)
-        g = signals.build_gauge(indicators.compute(prices, returns, settings), settings, meta=meta)
+        g = signals.build_gauge(indicators.compute(prices, returns, settings), settings, meta=meta,
+                                since=last_report_date(sent, prices.index[-1]))
         data_date = g.date
         if tcfg.get("regime_alerts", True):
             candidates.append(regime_message(g))

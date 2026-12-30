@@ -133,6 +133,8 @@ class Gauge:
     long_window: int
     price_field: str = ""
     data_warnings: list[str] = field(default_factory=list)
+    compared_with: str = ""  # date the "changed" fields compare against
+    days_skipped: bool = False  # True when that date is earlier than the previous trading day
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -142,8 +144,12 @@ def _f(x) -> float:
     return float(x) if pd.notna(x) else float("nan")
 
 
-def build_gauge(ind: Indicators, settings: Settings, date=None, meta: dict | None = None) -> Gauge:
-    """All the numbers for one day's report. Defaults to the latest day."""
+def build_gauge(ind: Indicators, settings: Settings, date=None, meta: dict | None = None, since=None) -> Gauge:
+    """All the numbers for one day's report. Defaults to the latest day.
+
+    Changes are measured against the previous trading day, or against `since`
+    (the data date of the last report sent) when days were missed in between.
+    """
     meta = meta or {}
     dates = ind.prices.index
     date = dates[-1] if date is None else pd.Timestamp(date)
@@ -153,7 +159,11 @@ def build_gauge(ind: Indicators, settings: Settings, date=None, meta: dict | Non
             raise ValueError(f"no data on or before {date:%Y-%m-%d}")
         date = earlier[-1]  # e.g. a weekend -> the Friday before
     pos = dates.get_loc(date)
-    prev = dates[pos - 1] if pos > 0 else None
+    prev = day_before = dates[pos - 1] if pos > 0 else None
+    if since is not None and prev is not None:
+        earlier = dates[dates <= min(pd.Timestamp(since), prev)]
+        if len(earlier):
+            prev = earlier[-1]
 
     names = {s.ticker: s.short_name for s in settings.universe}
     rcfg = settings.section("regime")
@@ -209,4 +219,6 @@ def build_gauge(ind: Indicators, settings: Settings, date=None, meta: dict | Non
         long_window=ind.long_window,
         price_field=meta.get("price_field", ""),
         data_warnings=list(meta.get("warnings", [])),
+        compared_with=f"{prev:%Y-%m-%d}" if prev is not None else "",
+        days_skipped=prev is not None and prev < day_before,
     )
