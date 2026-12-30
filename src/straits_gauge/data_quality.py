@@ -72,6 +72,25 @@ def fmt_dates(dates, limit: int = 5) -> str:
 # --------------------------------------------------------------------------
 
 
+# Official SGX closures the calendar package doesn't have yet (it stops at 2026).
+# Weekday public holidays, including Mondays in lieu of a Sunday holiday, from
+# https://www.mom.gov.sg/employment-practices/public-holidays
+EXTRA_HOLIDAYS = {
+    "XSES": pd.DatetimeIndex(
+        [
+            "2027-01-01",  # New Year's Day
+            "2027-02-08",  # Chinese New Year (Monday in lieu)
+            "2027-03-10",  # Hari Raya Puasa
+            "2027-03-26",  # Good Friday
+            "2027-05-17",  # Hari Raya Haji
+            "2027-05-20",  # Vesak Day
+            "2027-08-09",  # National Day
+            "2027-10-28",  # Deepavali
+        ]
+    )
+}
+
+
 @lru_cache(maxsize=4)
 def _calendar(name: str):
     import pandas_market_calendars as mcal
@@ -82,7 +101,8 @@ def _calendar(name: str):
 @lru_cache(maxsize=64)
 def _trading_days_cached(start: str, end: str, calendar: str) -> pd.DatetimeIndex:
     days = _calendar(calendar).valid_days(start, end)
-    return pd.DatetimeIndex(days.tz_localize(None).normalize())
+    days = pd.DatetimeIndex(days.tz_localize(None).normalize())
+    return days[~days.isin(EXTRA_HOLIDAYS.get(calendar, []))]
 
 
 def trading_days(start, end, calendar: str = "XSES") -> pd.DatetimeIndex:
@@ -90,6 +110,12 @@ def trading_days(start, end, calendar: str = "XSES") -> pd.DatetimeIndex:
     s = pd.Timestamp(start).strftime("%Y-%m-%d")
     e = pd.Timestamp(end).strftime("%Y-%m-%d")
     return _trading_days_cached(s, e, calendar)
+
+
+def holidays_known(year: int, calendar: str = "XSES") -> bool:
+    """False if the calendar lists no holidays at all for that year (so it isn't filled in yet)."""
+    first, last = f"{year}-01-01", f"{year}-12-31"
+    return len(trading_days(first, last, calendar)) < len(pd.bdate_range(first, last))
 
 
 def to_sgt(now=None) -> pd.Timestamp:
@@ -104,6 +130,7 @@ def latest_completed_session(now=None, calendar: str = "XSES") -> pd.Timestamp:
     """The most recent SGX trading day whose 5pm close has already happened."""
     now = to_sgt(now)
     schedule = _calendar(calendar).schedule(now - pd.Timedelta(days=30), now + pd.Timedelta(days=1))
+    schedule = schedule[~schedule.index.isin(EXTRA_HOLIDAYS.get(calendar, []))]
     closed = schedule[schedule["market_close"] <= now]
     return pd.Timestamp(closed.index[-1]).normalize()
 

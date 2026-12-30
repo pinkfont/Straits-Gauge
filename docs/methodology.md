@@ -80,6 +80,8 @@ The 60-day regime is also shown. When the two disagree, the report flags that th
 | Ranking alert | any bank moved between Strong / Neutral / Weak since the last daily report sent | `ranking:<date>:<order>` |
 | Data warning or problem | a new data issue | live problems: once per calendar day; problems in old history: once ever |
 | Weekly backtest | Saturday job | `backtest:<ISO year-week>` |
+| Live record backup | the live record gained an entry | `live_record:<lines>:<fingerprint>` |
+| Live record problem | the record is missing or damaged, or a decision couldn't be logged | once per calendar day per problem |
 
 The last report sent is normally the previous trading day. If days were missed, the comparison goes back to the last report that arrived, so a change during the gap still alerts. A change that reversed within the gap does not.
 
@@ -141,9 +143,22 @@ Each variation changes one setting from the main rule. None of them replaces it.
 
 The last 12 months had already been seen when this list was made, so its out-of-sample column is a consistency check, not a clean test.
 
-## 10. Tests
+## 10. Live paper record
 
-`pytest` runs 120+ tests on synthetic data generated on real SGX trading days, with fake Yahoo and Telegram services, so it needs no network. Covered:
+The main rule, run forward with SGD 100,000 of pretend money. Unlike the backtest, nobody has seen these prices when the decision is written down.
+
+- **Logging:** the Saturday job records the ranking and weights before anything else it does. A decision must be logged before **noon** on the day it trades; after that the week is marked **missed**, the old holdings stay, and it is never filled in. Noon rather than 5pm allows for SGX half-days.
+- **Frozen rule:** weights, windows and costs are copied into the first entry. Later changes to `settings.yaml` don't affect a running record.
+- **Scoring:** the same simulation and costs as section 7, from the first trade. Only decisions are stored; scores are recalculated from prices, since dividends rescale adjusted prices.
+- **Integrity:** each entry holds a fingerprint of itself and the one before, so edits, removals and reordering are detected. This catches accidents and casual edits. It isn't independent proof of the dates, because the record is private and the clock is the laptop's own.
+- **Backup:** the full file is sent to Telegram whenever it gains an entry. If the record goes missing or is damaged, logging stops and an alert is sent. To recover, download the newest file and run `python -m straits_gauge.main live --restore FILE`. Weeks not in that copy are marked missed.
+- **Files:** `data/live_record/record.jsonl` (the record) and `scoreboard.csv` (one row per week). Neither is committed.
+
+About 52 decisions a year on three similar banks is too few to prove much either way.
+
+## 11. Tests
+
+`pytest` runs 150+ tests on synthetic data generated on real SGX trading days, with fake Yahoo and Telegram services, so it needs no network. Covered:
 
 - formulas for every metric, including the beta property above
 - no look-ahead, by truncation and by a future shock

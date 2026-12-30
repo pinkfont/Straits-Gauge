@@ -21,10 +21,13 @@ class TelegramError(RuntimeError):
     pass
 
 
-def _call(token: str, method: str, payload: dict | None = None, session=requests) -> dict:
+def _call(token: str, method: str, payload: dict | None = None, session=requests, files: dict | None = None) -> dict:
     url = API.format(token=token, method=method)
     try:
-        resp = session.post(url, json=payload or {}, timeout=TIMEOUT)
+        if files:
+            resp = session.post(url, data=payload or {}, files=files, timeout=TIMEOUT)
+        else:
+            resp = session.post(url, json=payload or {}, timeout=TIMEOUT)
     except requests.RequestException as exc:
         # Strip the URL (it contains the token) from network error messages
         raise TelegramError(f"could not reach Telegram ({type(exc).__name__})") from None
@@ -65,6 +68,12 @@ def split_message(text: str, limit: int = MAX_LEN) -> list[str]:
 def send_message(token: str, chat_id: str, text: str, session=requests) -> None:
     for part in split_message(text):
         _call(token, "sendMessage", {"chat_id": chat_id, "text": part, "disable_web_page_preview": True}, session)
+
+
+def send_file(token: str, chat_id: str, name: str, content: bytes, caption: str = "", session=requests) -> None:
+    """Send a file. Telegram allows captions of up to 1024 characters."""
+    payload = {"chat_id": chat_id, "caption": caption[:1024]}
+    _call(token, "sendDocument", payload, session, files={"document": (name, content)})
 
 
 @dataclass

@@ -36,6 +36,8 @@ The CSV needs a `Date` column plus `Open, High, Low, Close, Adj Close, Volume`, 
 
 The SGX calendar decides which days *should* have data, so holidays aren't flagged as missing. It also decides when the latest session has closed (5pm SGT), and which day is the last trading day of a week (for example, the Thursday before Good Friday). A one-off closure that isn't in the library would show up as a "missing day" warning.
 
+The library has no SGX holidays after 2026, so the 2027 ones are listed in `EXTRA_HOLIDAYS` (`data_quality.py`), taken from the [Ministry of Manpower's list](https://www.mom.gov.sg/employment-practices/public-holidays). Later years need adding once announced; the weekly job warns about a month before an uncovered year starts. SGX half-days aren't in the library either.
+
 ## Telegram Bot API
 
 Messages are sent with plain HTTPS calls to `api.telegram.org`. The bot token and chat ID are kept in `.env`, which Git ignores, and are never printed or logged.

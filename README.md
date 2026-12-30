@@ -42,6 +42,7 @@ The full write-up is in **[docs/research_memo.md](docs/research_memo.md)**.
 | **Daily gauge** | A plain-text report with a ranking, a research signal and deliberately modest confidence. |
 | **Telegram** | Daily report, plus regime, ranking and data alerts. No duplicates; every message logged; failed sends retried. |
 | **Backtest** | Weekly rotation vs equal-weight hold: costs, gross and net, out-of-sample, year by year, rolling 12 months, sensitivity check, charts. |
+| **Live paper record** | Logs the rule's decision each Saturday before its result is known, then scores it against equal-weight hold. Pretend money only; kept on the laptop, with a backup file sent to Telegram. |
 | **Automation** | Windows scheduled tasks: weekdays 6:30pm (plus an 8:30pm catch-up) and Saturday 10am. |
 
 Everything is free: no paid data, APIs or subscriptions.
@@ -65,7 +66,7 @@ python -m straits_gauge.main check     # Python, packages, settings, tickers on 
 python -m straits_gauge.main update    # download and check about six years of prices
 python -m straits_gauge.main gauge     # today's gauge
 python -m straits_gauge.main backtest  # backtest report and charts in data\backtests\
-python -m pytest                       # 120+ tests, offline
+python -m pytest                       # 150+ tests, offline
 ```
 
 - If PowerShell blocks `Activate.ps1`, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
@@ -93,7 +94,7 @@ scripts\schedule_windows.bat
 This creates three scheduled tasks:
 - **Weekdays 6:30pm:** the daily run.
 - **Weekdays 8:30pm:** a catch-up, which sends nothing if 6:30pm worked.
-- **Saturday 10am:** the weekly backtest summary.
+- **Saturday 10am:** the live paper record's decision, then the weekly backtest summary.
 
 The laptop must be on, awake and signed in, but it can be on battery. If the 8:30pm or Saturday run is missed, it starts when the laptop is back. Logs go to `logs\`.
 
@@ -110,7 +111,8 @@ The laptop must be on, awake and signed in, but it can be on battery. If the 8:3
 | `gauge [--date YYYY-MM-DD]` | Print the gauge for the latest or an earlier day |
 | `telegram-test` | Find your chat ID and send a test message |
 | `run [--dry-run]` | Daily job: update, then send new Telegram messages (`--dry-run` shows them without sending) |
-| `backtest [--send] [--no-sensitivity]` | Backtest, report and charts; `--send` updates the data and sends the weekly summary |
+| `backtest [--send] [--no-sensitivity]` | Backtest, report and charts; `--send` updates the data, logs the live paper decision and sends the weekly summary |
+| `live [--restore FILE]` | Show the live paper record; `--restore` puts back a backup downloaded from Telegram |
 
 All commands start with `python -m straits_gauge.main`.
 
@@ -140,6 +142,7 @@ Yahoo Finance ─► data/raw ─► clean ─► validate ─► align ─► d
 | `backtest.py` | weekly rotation and benchmark simulation |
 | `performance.py` | metrics, out-of-sample, year by year, report, charts |
 | `sensitivity.py` | robustness check |
+| `live_record.py` | live paper-trading record: log, score, check, restore |
 | `main.py` | command line |
 
 Details, including every formula and the rules against look-ahead and overfitting, are in **[docs/methodology.md](docs/methodology.md)**.
@@ -153,7 +156,7 @@ tests/                    offline tests (fake Yahoo and Telegram, real SGX calen
 notebooks/                01 data exploration, 02 correlation analysis, 03 backtest analysis
 docs/                     methodology, data sources, research memo, demo walkthrough, images
 scripts/                  Windows scheduled-task scripts
-data/                     raw, processed and backtest output (local only, not committed)
+data/                     raw, processed, backtest and live-record output (local only, not committed)
 logs/                     run logs and the Telegram message log (local only)
 ```
 

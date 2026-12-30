@@ -99,7 +99,7 @@ Show `docs/images/equity.png`, then `docs/images/sensitivity.png`.
 Point out:
 - **Modules:** `data_loader`, `data_quality`, `indicators`, `regime`, `signals`, `alerts`, `backtest`, `performance`, `sensitivity`.
 - **Settings:** in one YAML file; no thresholds are hard-coded.
-- **Tests:** 120+ that run offline (`python -m pytest`).
+- **Tests:** 150+ that run offline (`python -m pytest`).
 - **Write-ups:** the notebooks in `notebooks/`, and the full write-up in `docs/research_memo.md`.
 
 ---

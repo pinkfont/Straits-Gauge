@@ -307,7 +307,7 @@ def markdown(rep: Report, names: dict[str, str]) -> str:
     return "\n".join(lines)
 
 
-def telegram_text(rep: Report, names: dict[str, str]) -> str:
+def telegram_text(rep: Report, names: dict[str, str], extra: str = "") -> str:
     bt = rep.bt
     full, oos = list(rep.periods.values())[0], list(rep.periods.values())[2]
     oos_name = list(rep.periods)[2]
@@ -338,6 +338,8 @@ def telegram_text(rep: Report, names: dict[str, str]) -> str:
         from straits_gauge.sensitivity import telegram_line
 
         lines += ["", telegram_line(rep.sensitivity)]
+    if extra:
+        lines += ["", extra]
     lines += ["", DISCLAIMER]
     return "\n".join(lines)
 

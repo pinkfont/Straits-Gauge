@@ -15,6 +15,7 @@ venv/
 data/raw/*
 data/processed/*
 data/backtests/*
+data/live_record/
 !data/**/.gitkeep
 
 # Logs

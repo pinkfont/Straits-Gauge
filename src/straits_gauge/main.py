@@ -12,7 +12,10 @@ Commands:
     python -m straits_gauge.main run              the daily job: update + send new Telegram messages
     python -m straits_gauge.main run --dry-run    show what would be sent, send nothing
     python -m straits_gauge.main backtest         run the backtest, save report + charts
-    python -m straits_gauge.main backtest --send  weekly job: update data, backtest, send the Telegram summary
+    python -m straits_gauge.main backtest --send  weekly job: update data, log the live paper decision,
+                                                  backtest, send the Telegram summary and record backup
+    python -m straits_gauge.main live             show the live paper record (logs and sends nothing)
+    python -m straits_gauge.main live --restore FILE   put back a record backup downloaded from Telegram
 
 Research only, not investment advice.
 """
@@ -331,6 +334,79 @@ def run_job(settings: Settings, dry_run: bool) -> int:
     return code
 
 
+def update_live_record(settings: Settings, prices, returns, send_text, send_file, now=None) -> tuple[str, bool]:
+    """Weekly job: log the decision, then send the backup file. Returns (summary text, everything OK).
+
+    A problem here is reported but never stops the backtest summary.
+    """
+    from straits_gauge import alerts, live_record
+
+    summary, problems, failed = "", [], False
+
+    def deliver(msg, sender) -> None:
+        nonlocal failed
+        if all(k in alerts.already_sent(settings) for k in msg.keys):
+            return
+        try:
+            sender(msg.text)
+        except Exception as exc:
+            failed = True
+            alerts.log_message(settings, msg, False, str(exc), now)
+            print(f"Live record: Telegram FAILED: {exc} (will retry next run)")
+        else:
+            alerts.log_message(settings, msg, True, now=now)
+
+    try:
+        up = live_record.update(settings, prices, returns, now)
+        problems += up.problems
+        for e in up.added:
+            print(f"Live record: logged {e['type']} for {e['trade_date']}")
+        if up.entries:
+            content = live_record.record_path(settings).read_bytes()
+            s = live_record.score(settings, up.entries, prices)
+            summary = live_record.summary_text(settings, up.entries, s)
+            name = f"live_record_{up.entries[-1]['signal_date']}.jsonl"
+            deliver(live_record.backup_message(up.entries, summary), lambda text: send_file(name, content, text))
+            live_record.save_scoreboard(settings, s)
+    except live_record.RecordError as exc:
+        problems.append(f"{exc}. Logging has stopped. Download the newest live_record file from this chat, then run: "
+                        "python -m straits_gauge.main live --restore FILE")
+    except Exception as exc:  # e.g. scoreboard.csv open in Excel
+        problems.append(f"{type(exc).__name__}: {exc}")
+    if problems:
+        print("Live record PROBLEM:\n  " + "\n  ".join(problems))
+        deliver(live_record.problem_message(problems, now), send_text)
+    return summary, not (problems or failed)
+
+
+def run_live(settings: Settings, restore: str | None = None) -> int:
+    """Show the live paper record, or put a backup back."""
+    from straits_gauge import data_loader, live_record
+
+    try:
+        if restore:
+            count, lost = live_record.restore(settings, restore)
+            print(f"Restored {count} lines; the file is complete and unedited.")
+            if lost:
+                print(f"The lost record had {lost} more line(s) than this copy. Those weeks will be marked as missed.")
+        entries = live_record.load(settings)
+        if not entries:
+            print("No live record yet. The Saturday job starts it.")
+            return 0
+        prices, _, _ = data_loader.load_processed(settings)
+    except live_record.RecordError as exc:
+        print(f"Live record problem: {exc}")
+        return 1
+    except FileNotFoundError as exc:
+        print(f"File not found: {exc.filename}")
+        return 1
+    s = live_record.score(settings, entries, prices)
+    print("\n" + live_record.summary_text(settings, entries, s) + "\n")
+    print(s.table.to_string(index=False, na_rep="-", float_format=lambda x: f"{x:.4f}"))
+    print("\nResearch only, not investment advice.")
+    return 0
+
+
 def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True, sensitivity: bool = True) -> int:
     """Backtest from the saved data; with --send, update data first and send the weekly summary."""
     from straits_gauge import alerts, backtest, data_loader, performance, telegram
@@ -351,6 +427,13 @@ def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True, sensit
     except FileNotFoundError:
         print("No processed data yet. Run:  python -m straits_gauge.main update")
         return 1
+    live_text, live_ok = "", True
+    if send:  # first, so a later failure can't lose this week's decision
+        live_text, live_ok = update_live_record(
+            settings, prices, returns,
+            lambda text: telegram.send_message(token, chat_id, text),
+            lambda name, content, text: telegram.send_file(token, chat_id, name, content, text),
+        )
     try:
         bt = backtest.run_backtest(prices, returns, settings, ohlcv)
     except ValueError as exc:
@@ -364,7 +447,7 @@ def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True, sensit
         rep.sensitivity = run_sensitivity(prices, returns, settings, ohlcv)
     out = performance.save_all(rep, settings, charts=charts)
     names = {s.ticker: s.short_name for s in settings.universe}
-    text = performance.telegram_text(rep, names)
+    text = performance.telegram_text(rep, names, live_text)
     print()
     print(text)
     print(f"\nFull report and charts saved in {out}")
@@ -374,13 +457,14 @@ def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True, sensit
 
     if not send:
         return 0
+    done = 0 if live_ok else 1
     if not settings.section("telegram").get("backtest_alerts", True):
-        print("\nbacktest_alerts is off in settings.yaml - nothing sent.")
-        return 0
+        print("\nbacktest_alerts is off in settings.yaml - summary not sent.")
+        return done
     msg = alerts.backtest_message(text, bt.end)
     if all(k in alerts.already_sent(settings) for k in msg.keys):
         print("\nThis week's backtest summary was already sent - not sending again.")
-        return 0
+        return done
     try:
         telegram.send_message(token, chat_id, text)
     except telegram.TelegramError as exc:
@@ -389,7 +473,7 @@ def run_backtest_cmd(settings: Settings, send: bool, charts: bool = True, sensit
         return 1
     alerts.log_message(settings, msg, True)
     print("\nWeekly backtest summary sent to Telegram.")
-    return 0
+    return done
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -411,6 +495,8 @@ def main(argv: list[str] | None = None) -> int:
     bp.add_argument("--send", action="store_true", help="update data first, then send the summary to Telegram")
     bp.add_argument("--no-charts", action="store_true", help="skip the PNG charts")
     bp.add_argument("--no-sensitivity", action="store_true", help="skip the sensitivity check (faster)")
+    lp = sub.add_parser("live", help="show the live paper-trading record")
+    lp.add_argument("--restore", metavar="FILE", help="put back a record file downloaded from Telegram")
     args = parser.parse_args(argv)
 
     if args.command == "check":
@@ -429,6 +515,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_job(settings, args.dry_run)
     if args.command == "backtest":
         return run_backtest_cmd(settings, args.send, charts=not args.no_charts, sensitivity=not args.no_sensitivity)
+    if args.command == "live":
+        return run_live(settings, args.restore)
     if args.command == "gauge":
         return run_gauge(settings, args.date)
     if args.command == "import-csv":
